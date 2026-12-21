@@ -397,8 +397,8 @@ async function start(){
   if(prefs.steering==='wheel')wheel.display(s.steer)
   if(inside){
    camera.near=.055
-   camera.fov=61+clamp(km/150)*3+portrait*16
-   car.driver(camera,s,orbit,tilt)
+   const headFov=car.driver(camera,s,orbit,tilt)||0
+   camera.fov=61+clamp(km/150)*3+portrait*16+headFov
   }else{
    chase(camera,s,mode,portrait,camYaw+orbit,tilt,zoom,km,ground.read,light.night.value)
    car.glow(camera,s.hand||s.brake)
@@ -434,7 +434,7 @@ async function start(){
    }
   }
   const recentering=!parkedView&&(Math.abs(orbit)>.0001||Math.abs(tilt)>.0001)
-  if(busy()||glass.layer.active||car.screen.pack.active||glass.active||glass.running||s.speed!==0||active.size||drag||wheel.active||recentering||Math.abs(s.yawRate)>.001)rest=0
+  if(mode===3||busy()||glass.layer.active||car.screen.pack.active||glass.active||glass.running||s.speed!==0||active.size||drag||wheel.active||recentering||Math.abs(s.yawRate)>.001)rest=0
   else rest+=dt
   if(rest<1.6)loop=requestAnimationFrame(frame);else prev=0
  }

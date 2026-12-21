@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {loadCarModel} from '../car/embedded.js'
 import {canvas} from './world.js'
-import {clamp} from './physics.mjs'
+import {clamp,damp} from './physics.mjs'
 import {pivot,stance,rollingRadius,wheelAngle} from '../car/kinematics.mjs'
 import {finish,tailBloom} from '../car/finish.js'
 import {windscreen} from './windscreen.js'
@@ -152,6 +152,113 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
  const viewRot=new T.Quaternion(),eyes=new T.Vector3(),rotation=new T.Euler()
  const rollCenter=new T.Vector3(...pivot)
  let time=0,steer=0,inCar=false,oldYaw=0,freeYaw=0
+
+ // Biomechanical 2nd-order spring-damper driver head & neck simulation for 1st-person view:
+ // - Surge (+X backward into headrest on acceleration, -X forward lunge on braking / snow impact)
+ // - Sway (+/-Z lateral centrifugal shift in corners & drifts) + Heave (+/-Y snow undulations)
+ // - Pitch, apex/vestibular Roll, drift anticipation Yaw, F1 DCT gearshift jolt & idle breathing
+ const head={
+  x:0,vx:0,y:0,vy:0,z:0,vz:0,
+  pitch:0,vp:0,roll:0,vr:0,yaw:0,vyaw:0,
+  prevSpeed:0,prevVert:0,prevGear:'N',shiftPulse:0,phase:0,fov:0,lastClock:0
+ }
+ function resetHead(s){
+  head.x=head.vx=head.y=head.vy=head.z=head.vz=0
+  head.pitch=head.vp=head.roll=head.vr=head.yaw=head.vyaw=head.fov=0
+  head.prevSpeed=s.speed||0;head.prevVert=(s.speed||0)*(s.grade||0)
+  head.prevGear='N';head.shiftPulse=0;head.lastClock=s.clock||0
+ }
+ function stepHead(s,dt,rpm,gear,inside){
+  if(!inside||dt<=0){
+   if(!inside)resetHead(s)
+   return
+  }
+  if(s.clock<head.lastClock||(s.clock<.04&&Math.abs(s.speed-head.prevSpeed)>1.2)){
+   resetHead(s)
+  }
+  head.lastClock=s.clock
+  const h=Math.min(dt,.05)
+  const v=s.speed,absV=Math.abs(v)
+  // Frame-coupled longitudinal, lateral & vertical accelerations (m/s^2)
+  const rawAx=(v-head.prevSpeed)/Math.max(h,.004)
+  head.prevSpeed=v
+  const longAcc=clamp(.55*s.ax+.45*clamp(rawAx,-22,18)+(s.throttle*1.65*(v>=0?1:-.7))-(s.brake?3.4*Math.sign(v||1):0),-22,16)
+
+  // F1 dual-clutch upshift/downshift neck impulse
+  if(gear!==head.prevGear){
+   if(head.prevGear!=='N'&&gear!=='N'&&gear!=='R'&&absV>4){
+    const up=Number(gear)>Number(head.prevGear)
+    head.shiftPulse=up?.95:-.65
+    head.vx+=up?-.24:.18
+    head.vp+=up?-.32:.22
+   }
+   head.prevGear=gear
+  }
+  if(Math.abs(head.shiftPulse)>.001){
+   head.shiftPulse*=Math.exp(-h*14)
+   head.vx+=head.shiftPulse*1.05*h*12
+   head.vp+=head.shiftPulse*.55*h*12
+  }
+
+  // Snowdrift & guardrail impact lunge forward
+  const impact=clamp(s.hit*1.35+(s.rail||0)*2.4,0,2.2)
+  if(impact>.02){
+   head.vx-=impact*1.35*h*10
+   head.vp-=impact*.85*h*10
+   head.vy-=impact*.32*h*10
+  }
+
+  // Centrifugal lateral acceleration: right turn (yawRate > 0) pushes head left (+Z)
+  const latAcc=clamp(.5*s.ay+.5*(v*s.yawRate)-s.pushSide*3.2,-18,18)
+
+  // Vertical terrain heave + snowpack micro-undulations + churned powder rumble
+  const vertVel=v*(s.grade||0)
+  const rawAy=(vertVel-head.prevVert)/Math.max(h,.004)
+  head.prevVert=vertVel
+  const d=s.road?.d||0
+  const speedNorm=clamp(absV/26)
+  const roadWave=(Math.sin(d*.62)*.55+Math.sin(d*1.47+1.1)*.32+Math.cos(d*3.1)*.18)*speedNorm*(.38+.95*(s.soft||0))
+  const rumbleAmt=clamp((s.rumble||0)*1.3+(s.dig||0)*.85+speedNorm*.16,0,1.6)
+  head.phase+=h*(1.4+absV*.52)
+  const jitterY=(Math.sin(head.phase*9.7)+.6*Math.cos(head.phase*16.3))*rumbleAmt*.0048
+  const jitterZ=(Math.cos(head.phase*8.3)+.5*Math.sin(head.phase*14.9))*rumbleAmt*.0042
+  const engineBuzz=clamp((rpm-5200)/3600)*(.0009*Math.sin(time*175))
+
+  // Organic human breathing & subtle postural micro-sway (visible even at idle)
+  const breath=Math.sin(time*1.48)*.0018+Math.sin(time*.67)*.0011
+  const idleSway=Math.sin(time*.83)*.0014
+
+  // Target displacements in Body frame (metres)
+  const targetX=clamp(longAcc*.0056,-0.074,0.044)
+  const targetZ=clamp(latAcc*.0044+idleSway+jitterZ,-0.050,0.050)
+  const targetY=clamp(-Math.abs(targetX)*.18-clamp(rawAy,-12,12)*.0022+roadWave*.013+breath+jitterY+engineBuzz,-0.034,0.032)
+
+  // Target head rotations (radians)
+  const targetPitch=clamp(longAcc*.0062+roadWave*.016+Math.sin(time*1.48)*.0022,-.078,.054)
+  // Tilt slightly with lateral G & snow waves + subtle counter-horizon reflex
+  const targetRoll=clamp(-latAcc*.0048-(s.bank||0)*.14+Math.cos(d*.85)*speedNorm*.012+Math.sin(time*.71)*.0018,-.068,.068)
+  // Natural driver gaze into slide & corner apex
+  const targetYaw=clamp(s.slip*.32-steer*.34*clamp(absV/10)+Math.sin(time*.53)*.0016,-.42,.42)
+
+  // 2nd-order damped neck muscle springs (natural human 2.2-2.8 Hz neck response)
+  const spring=(pos,vel,target,omega,zeta)=>{
+   const force=omega*omega*(target-pos)-2*zeta*omega*vel
+   const nv=vel+force*h
+   const np=pos+nv*h
+   return [np,nv]
+  }
+  ;[head.x,head.vx]=spring(head.x,head.vx,targetX,14.5,.72)
+  ;[head.z,head.vz]=spring(head.z,head.vz,targetZ,13.2,.74)
+  ;[head.y,head.vy]=spring(head.y,head.vy,targetY,16.5,.70)
+  ;[head.pitch,head.vp]=spring(head.pitch,head.vp,targetPitch,13.8,.72)
+  ;[head.roll,head.vr]=spring(head.roll,head.vr,targetRoll,12.4,.75)
+  ;[head.yaw,head.vyaw]=spring(head.yaw,head.vyaw,targetYaw,10.8,.82)
+
+  head.x=clamp(head.x,-.078,.046)
+  head.y=clamp(head.y,-.036,.034)
+  head.z=clamp(head.z,-.052,.052)
+  head.fov=damp(head.fov,clamp(head.x*42,-2.2,2.0),9,h)
+ }
  function update(s,dt,rpm,gear,inside){
   root.position.set(s.x,s.y,s.z);root.rotation.set(Math.atan(s.grade),-s.yaw,Math.atan(s.bank),'YXZ')
   const sprung=stance(s)
@@ -183,6 +290,7 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
   if(inside){bloom(null,0,0);for(const dot of front)dot.visible=false}
   volumetrics.update(time,inside)
   time+=dt
+  stepHead(s,dt,rpm,gear,inside)
  }
  function glow(camera,brake){
   // Let physical 4-mip HDR bloom do the wide halo; keep sprites tight & seamless
@@ -198,17 +306,19 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
  }
  function mirrors(camera,s,prepare){rear.update(camera,s,time,prepare)}
  function driver(camera,s,look,tilt){
-  eyes.set(.682,1.028,.413)
+  eyes.set(.682+head.x,1.028+head.y,.413+head.z)
   body.localToWorld(eyes)
   camera.position.copy(eyes)
   body.getWorldQuaternion(viewRot)
-  rotation.set(-.181+tilt,Math.PI/2+s.slip*.29-clamp(look,-1.45,1.45),0,'YXZ')
+  rotation.set(-.181+tilt+head.pitch,Math.PI/2+head.yaw-clamp(look,-1.45,1.45),head.roll,'YXZ')
   camera.quaternion.setFromEuler(rotation).premultiply(viewRot)
+  return head.fov
  }
  function state(){
   let tris=0
   car.traverse(o=>{if(o.isMesh&&o.geometry?.index)tris+=o.geometry.index.count/3})
   return {steer,triangles:tris,hd:hdCar,handwheel:wheel.quaternion.toArray(),needle:hand.quaternion.toArray(),
+   head:{offset:[+head.x.toFixed(5),+head.y.toFixed(5),+head.z.toFixed(5)],angles:[+head.pitch.toFixed(5),+head.yaw.toFixed(5),+head.roll.toFixed(5)],fov:+head.fov.toFixed(3)},
    wheelAngles:wheels.map(w=>w.rotation.y),wheelSpins:wheels.map(w=>w.rotation.z),
    caliperAngles:calipers.map(c=>c.rotation.y),shiftLights:Array.from('ABCDE',k=>mats['Shift'+k].emissiveIntensity),
    caliper:calipers[0].rotation.toArray().slice(0,3),rolling:wheels[0].rotation.toArray().slice(0,3),

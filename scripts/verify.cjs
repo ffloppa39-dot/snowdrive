@@ -136,6 +136,26 @@ async function verifyDesktop(baseUrl){
   assert(cabinState.model.mirrorFrames.some(c=>c>0),'HDR mirrors updated')
   await page.screenshot({path:path.join(outDir,'04-cinema-day-cabin.jpg'),quality:93})
   await page.keyboard.press('KeyX')
+
+  // Biomechanical 1st-person driver head physics verification
+  await page.evaluate(()=>{testDrive.relocate(0)})
+  const idleA=(await page.evaluate(()=>present(8))).model.head
+  const idleB=(await page.evaluate(()=>present(36))).model.head
+  assert(idleA.offset[1]!==idleB.offset[1],'Idle breathing head micro-motion active')
+  await page.keyboard.down('KeyW')
+  const accelHead=(await page.evaluate(()=>present(28))).model.head
+  await page.keyboard.down('KeyD')
+  const turnHead=(await page.evaluate(()=>present(36))).model.head
+  await page.keyboard.up('KeyD')
+  await page.keyboard.up('KeyW')
+  await page.keyboard.down('KeyS')
+  const brakeHead=(await page.evaluate(()=>present(20))).model.head
+  await page.keyboard.up('KeyS')
+  console.log('1st-person head physics:',{accelHead,turnHead,brakeHead})
+  assert(accelHead.offset[0]>0.015&&accelHead.angles[0]>0.012,`Expected backward surge on gas, got ${JSON.stringify(accelHead)}`)
+  assert(Math.abs(turnHead.offset[2])>0.006&&Math.abs(turnHead.angles[2])>0.005,`Expected lateral sway/roll in turn, got ${JSON.stringify(turnHead)}`)
+  assert(brakeHead.offset[0]<-0.018&&brakeHead.angles[0]<-0.015,`Expected forward lunge on brake, got ${JSON.stringify(brakeHead)}`)
+
   await page.keyboard.press('KeyV')
 
   // Switch to Night + Chalet Village Garlands (station 4481 -> 4520) + High Beam Volumetric Cones (H)

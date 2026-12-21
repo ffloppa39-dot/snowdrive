@@ -61,18 +61,36 @@ async function verifyDesktop(baseUrl){
   await page.addInitScript(()=>{
    if(location.hash!=='#inspect')return
    const queue=new Map(),paint=requestAnimationFrame.bind(window)
+   // Read the presented WebGL frame before the browser discards it. Sample
+   // the same small areas at the start line, without the HTML controls.
+   const meter=document.createElement('canvas')
+   meter.width=360;meter.height=225
+   const ctx=meter.getContext('2d',{willReadFrequently:true})
+   function readCabin(){
+    ctx.drawImage(document.getElementById('screen'),0,0,meter.width,meter.height)
+    function mean(x,y,w,h){
+     const p=ctx.getImageData(x,y,w,h).data
+     let sum=0
+     for(let i=0;i<p.length;i+=4)sum+=.2126*p[i]+.7152*p[i+1]+.0722*p[i+2]
+     return sum/(w*h)
+    }
+    return {sky:mean(131,6,128,34),road:mean(153,77,114,13),
+     dash:mean(239,115,75,22),dial:mean(164,124,32,22)}
+   }
    let seq=0,frame=0
    window.requestAnimationFrame=f=>{queue.set(++seq,f);return seq}
    window.cancelAnimationFrame=id=>queue.delete(id)
-   window.present=async(n=1)=>{
+   window.present=async(n=1,metering=false)=>{
     await new Promise(ok=>paint(()=>paint(ok)))
+    const samples=[]
     while(n--){
      const callbacks=[...queue.values()];queue.clear()
      const t=1000+1000*frame++/60
      for(const f of callbacks)f(t)
+     if(metering)samples.push(readCabin())
     }
     await new Promise(ok=>paint(()=>paint(ok)))
-    return testDrive.read()
+    return {...testDrive.read(),samples}
    }
   })
 
@@ -156,13 +174,28 @@ async function verifyDesktop(baseUrl){
   assert(Math.abs(turnHead.offset[2])>0.006&&Math.abs(turnHead.angles[2])>0.005,`Expected lateral sway/roll in turn, got ${JSON.stringify(turnHead)}`)
   assert(brakeHead.offset[0]<-0.018&&brakeHead.angles[0]<-0.015,`Expected forward lunge on brake, got ${JSON.stringify(brakeHead)}`)
 
-  await page.keyboard.press('KeyV')
-
-  // Switch to Night + Chalet Village Garlands (station 4481 -> 4520) + High Beam Volumetric Cones (H)
+  // Keep the driver's viewpoint across the light change. At rest the
+  // mirrors refresh every 250 ms and must not remove the car's shadows.
+  await page.evaluate(()=>testDrive.relocate(0))
+  const {samples}=await page.evaluate(()=>present(20,true))
+  const day=samples.at(-1)
+  const flash=Math.max(...samples.slice(1).map((s,i)=>Math.abs(s.dash-samples[i].dash)))
+  assert(flash<.8,`Dashboard flashed by ${flash} levels during mirror refresh`)
   await page.keyboard.press('KeyP')
   await page.click('#configure')
   await page.click('[data-lighting=night]')
   await page.click('#launch')
+  const seated=await page.evaluate(()=>present(4,true))
+  const night=seated.samples.at(-1)
+  console.log('Cabin lighting (sRGB 0-255):',{day,night,flash})
+  assert.equal(seated.mode,3)
+  assert.equal(seated.controls.lighting,'night')
+  assert(day.road>170&&day.road<222,'Day snow exposure')
+  assert(night.sky<day.sky*.4&&night.dash<day.dash*.6,'Night sky and cabin darken together')
+  assert(night.road>80&&night.dial>85&&night.dial>night.dash*3,'Headlights and instruments remain legible')
+  await page.keyboard.press('KeyV')
+
+  // Chalet Village Garlands (station 4481 -> 4520) + High Beam Volumetric Cones (H)
   await page.evaluate(()=>{testDrive.relocate(4510)})
   await page.keyboard.press('KeyH') // High beam!
   await page.evaluate(()=>present(6))

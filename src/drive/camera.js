@@ -94,12 +94,15 @@ export function lens(renderer,scene,{night}){
    float computeGTAO(vec2 uv,vec3 vp,vec3 vn){
     float dist=-vp.z;
     if(dist>95.||dist<.08)return 1.;
-    float radius=clamp(.44/dist,.003,.042);
-    float noise=random(floor(uv/texel))*6.283185;
+    // Inside the car the wheel, screen and vents are centimetres apart.
+    // Use a short, stable kernel so trim doesn't stipple the gauges.
+    bool closeUp=inside>.5&&dist<1.9;
+    float radius=closeUp?min(.034,.015/dist):clamp(.44/dist,.003,.042);
+    float noise=closeUp?0.:random(floor(uv/texel))*6.283185;
     float occ=0.;
     for(int i=0;i<8;i++){
      float fi=float(i);
-     float ang=noise+fi*.785398;
+     float ang=noise+fi*2.399963;
      float r=radius*(.22+.78*(fi+.5)/8.);
      vec2 sampleUV=uv+vec2(cos(ang),sin(ang)*(texel.y/texel.x))*r;
      if(sampleUV.x<0.||sampleUV.x>1.||sampleUV.y<0.||sampleUV.y>1.)continue;
@@ -109,12 +112,12 @@ export function lens(renderer,scene,{night}){
      vec3 diff=svp-vp;
      float d2=dot(diff,diff);
      float len=sqrt(max(1e-6,d2));
-     float rangeCheck=smoothstep(0.,1.,1.15/max(.01,abs(vp.z-svp.z)));
+     float rangeCheck=closeUp?1.-smoothstep(.012,.079,len):smoothstep(0.,1.,1.15/max(.01,abs(vp.z-svp.z)));
      float horizon=max(0.,dot(vn,diff/len)-.08);
      occ+=horizon*rangeCheck/(1.+d2*1.8);
     }
     float fade=1.-smoothstep(45.,95.,dist);
-    return clamp(1.-occ*.24*gtaoStrength*fade,.28,1.);
+    return clamp(1.-occ*(closeUp?.145:.24)*gtaoStrength*fade,.28,1.);
    }
 
    // 14-step Jittered Screen-Space Raymarcher (SSR) in View Space
@@ -172,18 +175,20 @@ export function lens(renderer,scene,{night}){
      -.0990297440797205, -.0989611768448433, 1.15107367264116
     );
     const float minEv=-12.47393,maxEv=4.026069;
-    val=max(val*1.04,vec3(1e-6));
+    val=max(val*mix(1.60,.83,night),vec3(1e-6));
     val=agxIn*val;
     val=clamp(log2(val),minEv,maxEv);
     val=(val-minEv)/(maxEv-minEv);
     val=agxDefaultContrastApprox(val);
     // Subtle Cinema Golden/Punchy grading: rich obsidian blacks & vibrant colour
     float luma=dot(val,vec3(.2126,.7152,.0722));
-    val=luma+(val-luma)*1.16;
+    val=luma+(val-luma)*mix(.92,1.12,smoothstep(.08,.55,luma));
     val=pow(max(val,vec3(0.)),vec3(1.045));
     val=agxOut*val;
-    // Linear to sRGB OETF
-    val=clamp(val,0.,1.);
+    // The AgX sigmoid produces a display-referred signal. Linearise it
+    // before the sRGB transfer or black leather and night skies turn grey.
+    val=pow(clamp(val,0.,1.),vec3(2.2));
+    val+=vec3(.0012,.0014,.00185)*(1.-val);
     return mix(val*12.92,1.055*pow(val,vec3(1./2.4))-.055,step(.0031308,val));
    }
 
@@ -244,8 +249,8 @@ export function lens(renderer,scene,{night}){
       float reflectWeight=0.;
       if(inside<.5&&carDist<2.75&&wPos.y>carPos.y+.18){
        // Ferrari clearcoat & glazing self-reflection (doors, hood, rear deck)
-       reflectWeight=(.11+.54*fres)*smoothstep(1.8,.12,lum)*ssrStrength;
-      }else if(wNorm.y>.76&&-vp.z<82.){
+       reflectWeight=(.11+.54*fres)*(1.-smoothstep(.12,1.8,lum))*ssrStrength;
+      }else if(wNorm.y>.76&&-vp.z<82.&&carDist>2.75){
        // Compacted alpine snow & icy track grazing Fresnel reflection
        reflectWeight=fres*.36*(1.-smoothstep(22.,82.,-vp.z))*ssrStrength;
       }

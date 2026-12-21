@@ -143,7 +143,6 @@ async function start(){
   const model=paddock(camera,s)
   ground.move(model);car.update(model,0,900,'N',false);car.glow(camera,false)
   environment(model,false)
-  ground.view(camera)
   car.screen.draw(camera,false,0)
   optics.render(camera,model,false,0,0)
  }
@@ -382,6 +381,11 @@ async function start(){
   flakes.draw(model)
   shadows.draw(model)
   probe.draw(model,inside)
+  if(inside)car.mirrors(camera,model,ground.view)
+  ground.view(camera)
+  // Mirrors and the paint probe hide the car. Only the main pass can
+  // capture its pillars and steering wheel in the directional shadow map.
+  renderer.shadowMap.needsUpdate=ground.sun.castShadow
  }
  function draw(dt){
   const km=Math.abs(s.speed)*3.6
@@ -412,8 +416,6 @@ async function start(){
   }
   camera.updateProjectionMatrix()
   environment(model,inside)
-  if(inside)car.mirrors(camera,model,ground.view)
-  ground.view(camera)
   const drops=car.screen.draw(camera,inside,model.clock)
   sound.update(rpm,s,inside,glass)
   indicators(km,currentGear)

@@ -244,9 +244,54 @@ function blanketMap(layer){
 // Ordinary depth testing excludes the A pillars, dashboard and mirrors.
 const heightBlend={blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.OneFactor,
  blendSrcAlpha:T.OneFactor,blendDstAlpha:T.ZeroFactor}
+
+// Look through the inner face of the curved pane. Project the reflected
+// viewing ray onto the padded dash and its recessed demister strip. Unlike
+// the exterior sky reflection this one follows the driver's head.
+function innerGlass(night){
+ return new T.ShaderMaterial({
+  uniforms:{night},transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+  vertexShader:`
+   varying vec3 local,ray,surface;
+   void main(){
+    vec4 v=modelViewMatrix*vec4(position,1.);
+    local=position;surface=normal;
+    ray=(vec4(v.xyz,0.)*modelViewMatrix).xyz;
+    gl_Position=projectionMatrix*v;
+   }`,
+  fragmentShader:`
+   varying vec3 local,ray,surface;
+   uniform float night;
+   void main(){
+    vec3 i=normalize(ray),n=normalize(surface),r=reflect(i,n);
+    vec2 q=local.xz+r.xz*max(0.,local.y-.849)/max(.12,-r.y);
+    float fresnel=pow(clamp(1.-abs(dot(i,n)),0.,1.),5.);
+    float panel=smoothstep(-.63,-.43,q.x)*(1.-smoothstep(-.13,.025,q.x));
+    float vent=(1.-smoothstep(.021,.034,abs(q.x+.445)))*(1.-smoothstep(.48,.54,abs(q.y)));
+    vec2 offset=(q+vec2(.413,-.413))*vec2(80.,4.4);
+    float bevel=exp2(-offset.x*offset.x);
+    float hood=exp2(-offset.y*offset.y)*smoothstep(-.36,-.21,q.x);
+    float light=panel*(1.-.73*vent+.26*bevel-.67*hood);
+    vec3 reflected=mix(vec3(.086,.096,.12),vec3(.009,.014,.023),night)*(.21+.79*light);
+    // Shade band and the ceramic dot fade around the mirror mount.
+    float band=smoothstep(.076,.282,local.x);
+    float edge=min(.283-local.x,length((local.xz-vec2(.235,0.))*vec2(.52,1.))-.084);
+    vec2 dotUV=local.xz*215.;
+    dotUV.y+=.5*mod(floor(dotUV.x),2.);
+    float radius=.48*(1.-smoothstep(.005,.037,edge));
+    float aa=clamp(fwidth(local.x)*105.,.052,.38);
+    float dots=1.-smoothstep(radius-aa,radius+aa,length(fract(dotUV)-.5));
+    float frit=max(1.-smoothstep(-.002,.006,edge),dots*smoothstep(0.,.16,radius));
+    float opacity=clamp(.065+.42*fresnel+.23*band+.029*light,.065,.46);
+    gl_FragColor=vec4(mix(reflected,vec3(.0017,.002,.003),frit),mix(opacity,.984,frit));
+   }`
+ })
+}
+
 export function windscreen(body,wheel,renderer,night,highBeam){
  const pane=body.children.find(o=>o.material?.name==='Glass')
- const glass=wetGlass(),rig=wiperRig(body,wheel,pane,glass,highBeam)
+ const outside=pane.material,inner=innerGlass(night)
+ const glass=wetGlass(),rig=wiperRig(body,wheel,pane,glass,highBeam,night)
  const map=deposits(glass.pool),cover=blanketMap(glass.layer)
  const uniforms={night,film:{value:map.texture},grain:{value:map.grain},blanket:{value:cover.texture},inside:{value:0},solid:{value:0}}
  const pack=mantle(body,glass.layer,map.grain,night)
@@ -289,6 +334,7 @@ export function windscreen(body,wheel,renderer,night,highBeam){
  const view=new T.Vector3()
  let warm=true,count=0
  function draw(camera,inside,time){
+  pane.material=inside?inner:outside
   pack.draw(inside,time,warm)
   uniforms.inside.value=+inside
   rig.move();airborne(warm,solid)

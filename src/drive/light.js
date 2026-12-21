@@ -59,7 +59,7 @@ vec3 moonlight(vec3 d,vec2 uv,vec3 c){
  sky=mix(sky,vec3(.008,.019,.058),smoothstep(.29,.85,d.y));
  vec3 skyLin=toLinear(sky);
  // True HDR lunar Mie corona + pinpoint HDR stars for glossy reflections
- float halo=.24*exp2(-a*a*22.)+.42*exp2(-a*24.)+1.15*exp2(-a*a*920.);
+ float halo=.044*exp2(-a*a*32.)+.20*exp2(-a*31.)+.78*exp2(-a*a*1120.);
  skyLin+=vec3(.42,.66,1.)*halo;
  float mist=smoothstep(.04,.22,d.y)*(1.-smoothstep(.93,.998,d.y));
  vec3 stars=starfield(skyCoord,164.,.036,.78,px)*2.6+starfield(skyCoord,359.,.046,.82,px)*1.5;
@@ -135,7 +135,8 @@ vec3 projector(float x,float y,float t,float high){
  float edge=.581-.0095*t+smoothstep(.13,.26,x/(t+.1))*.21;
  float dip=1.-smoothstep(edge-.10-.007*t,edge+.088+.008*t,y);
  // Real projector lens sapphire-violet chromatic dispersion band along cutoff
- float fringe=exp2(-pow((y-edge)/(.045+.004*t),2.)*2.4)*low*(1.-smoothstep(18.,48.,t));
+ float cutoffDist=(y-edge)/(.045+.004*t);
+ float fringe=exp2(-2.4*cutoffDist*cutoffDist)*low*(1.-smoothstep(18.,48.,t));
  float ground=smoothstep(-.95-.146*t,-.08-.06*t,y);
  float atten=(1.-smoothstep(28.,64.,t))/(1.+.0011*t*t);
  vec3 col=vec3(.95,.98,1.)*(low*dip*atten)+vec3(.38,.62,1.)*(fringe*atten*.55);

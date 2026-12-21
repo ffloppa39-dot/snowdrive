@@ -4,6 +4,7 @@ import {canvas} from './world.js'
 import {clamp} from './physics.mjs'
 import {pivot,stance,rollingRadius,wheelAngle} from '../car/kinematics.mjs'
 import {finish,tailBloom} from '../car/finish.js'
+import {cabinLighting} from '../car/cabin.js'
 import {windscreen} from './windscreen.js'
 import {readouts,rearView} from './dashboard.js'
 
@@ -93,10 +94,16 @@ function createVolumetricCones(body,night,highBeam){
 }
 
 export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgress){
- const car=await loadCarModel(hdCar,onProgress)
+ const [car,leather]=await Promise.all([
+  loadCarModel(hdCar,onProgress),
+  new T.TextureLoader().loadAsync('./assets/leather.webp').catch(()=>{
+   console.warn('Leather detail unavailable, using the base cabin materials')
+   return null
+  })
+ ])
  const root=new T.Group();root.add(car);scene.add(root);car.rotation.y=-Math.PI/2
  const {body,wheel,hand,animate,transmission,mats,cabin}=finish(car)
- const seen=new Set()
+ const seen=new Set(),throughGlass={value:0}
  body.traverse(o=>{
   const m=o.material
   if(!m||seen.has(m))return
@@ -107,15 +114,23 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
   m.onBeforeCompile=(shader,r)=>{
    if(prepare)prepare.call(m,shader,r)
    shader.uniforms.afterDark=night
+   shader.uniforms.throughGlass=throughGlass
    shader.vertexShader='varying float reflectedSnow;\n'+shader.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\nreflectedSnow=smoothstep(.08,.41,position.y)*(1.-smoothstep(.68,.965,position.y));')
-   shader.fragmentShader='varying float reflectedSnow;uniform float afterDark;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
-    'outgoingLight+=mix(vec3(.009,.011,.015),vec3(.001,.002,.005),afterDark)*reflectedSnow;\n#include <opaque_fragment>')
+   shader.fragmentShader='varying float reflectedSnow;uniform float afterDark,throughGlass;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    outgoingLight+=mix(vec3(.009,.011,.015),vec3(.006,.009,.015),afterDark)*reflectedSnow;
+    // Roll off intense moon glints on the bonnet before the night bloom.
+    if(throughGlass*afterDark>.5){
+     float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+     outgoingLight/=1.+max(0.,peak-.12)*1.32;
+    }
+    #include <opaque_fragment>`)
   }
   m.customProgramCacheKey=()=>key+'-snow-fill'
  })
  const screen=windscreen(body,wheel,renderer,night,highBeam)
  const digits=readouts(mats)
+ const updateCabin=cabinLighting(body,{cabin,wheel,hand},night,leather)
  const rear=rearView(scene,renderer,root,body,cabin,screen.pack,night)
  const volumetrics=createVolumetricCones(body,night,highBeam)
  const corners=['FL','FR','RL','RR']
@@ -172,11 +187,13 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
   })
   if(inside!==inCar){
    inCar=inside
+   throughGlass.value=Number(inside)
    transmission(inside)
    rear.visible(inside)
    for(const part of [...wheels,...calipers])part.visible=!inside
   }
   animate(steer,rpm)
+  updateCabin()
   digits(Math.abs(s.speed)*3.6,gear)
   const brake=s.hand||s.brake
   // True HDR LED tail & brake lamp radiance for physical 5-mip bloom

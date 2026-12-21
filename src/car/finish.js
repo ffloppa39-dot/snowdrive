@@ -49,14 +49,6 @@ export function finish(car,studio=false){
   if(interior&&!cluster.includes(name)){
    mesh.material=m=m.clone()
    m.envMapIntensity=studio?.72:.56
-   if(mesh.parent===cabin&&name!=='Mirror'){
-    m.onBeforeCompile=shader=>{
-     shader.vertexShader='varying float cabinLight;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n cabinLight=.22+.78*smoothstep(.24,.936,position.y);')
-     shader.fragmentShader='varying float cabinLight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
-       'outgoingLight *= cabinLight;\n#include <opaque_fragment>')
-    }
-   }
   }
   if(!mats[name]||!interior)mats[name]=m
   if(done.has(m))return

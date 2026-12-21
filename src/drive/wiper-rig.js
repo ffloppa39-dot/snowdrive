@@ -111,7 +111,7 @@ function camber(g){
   return (field[k]*(1-t)+field[k+1]*t)*(1-s)+(field[k+w]*(1-t)+field[k+w+1]*t)*s
  }
 }
-export function wiperRig(body,wheel,pane,glass,highBeam){
+export function wiperRig(body,wheel,pane,glass,highBeam,night){
  const within=(x,y,z)=>x>-.534&&x<-.285&&y>.91&&y<.97&&Math.abs(z)<.665
  for(const m of ['Gasket','Seal','Edge'])detach(body,m,within)
  const control=switchOnWheel(wheel,glass),headlight=switchOnWheel(wheel,glass,highBeam),surface=camber(pane.geometry)
@@ -149,9 +149,9 @@ export function wiperRig(body,wheel,pane,glass,highBeam){
  const g=new T.BufferGeometry()
  const coords=new T.BufferAttribute(new Float32Array(points.length*3),3).setUsage(T.DynamicDrawUsage)
  g.setAttribute('position',coords);g.setAttribute('color',new T.Float32BufferAttribute(shades,3));g.setIndex(faces)
- const rig=new T.Mesh(g,new T.ShaderMaterial({vertexColors:true,side:T.DoubleSide,
+ const rig=new T.Mesh(g,new T.ShaderMaterial({uniforms:{night},vertexColors:true,side:T.DoubleSide,
   vertexShader:'varying vec3 c; void main(){c=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:'varying vec3 c; void main(){gl_FragColor=vec4(c,1.);}'
+  fragmentShader:'varying vec3 c; uniform float night; void main(){gl_FragColor=vec4(c*mix(vec3(.15),vec3(.034,.047,.067),night),1.);}'
  }))
  rig.name='TwinWipers';body.add(rig)
  let last=-1

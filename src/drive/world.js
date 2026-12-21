@@ -72,7 +72,7 @@ function buildHDREnvironments(renderer,alps,fir){
    }
    dayBuf[idx]=dr;dayBuf[idx+1]=dg;dayBuf[idx+2]=db;dayBuf[idx+3]=1
 
-   // Night HDR radiance: deep moonlit alpine sky + crisp 9-nit lunar disc + snow bounce
+   // Match the visible moon and keep its broad halo out of the hood reflection.
    const lum=.299*r+.587*gg+.114*b
    let nr=lum*.018,ng=lum*.031,nb=lum*.058
    if(dir.y>0){
@@ -85,7 +85,8 @@ function buildHDREnvironments(renderer,alps,fir){
    }
    const mDot=Math.max(0,dir.dot(moonDir))
    const mAng2=Math.max(0,2-2*mDot)
-   const mHalo=Math.exp(-mAng2*18)*.35+Math.exp(-mAng2*380)*9.5*(dir.y>0?1:0)
+   const mHalo=.044*Math.exp(-mAng2*22)+.20*Math.exp(-Math.sqrt(mAng2)*21.5)
+    +.78*Math.exp(-mAng2*776)+4.2*Math.exp(-mAng2*3250)
    nr+=mHalo*.76;ng+=mHalo*.88;nb+=mHalo*1.0
    nightBuf[idx]=nr;nightBuf[idx+1]=ng;nightBuf[idx+2]=nb;nightBuf[idx+3]=1
   }
@@ -163,9 +164,9 @@ export async function world(scene,renderer,light,onProgress){
   scene.environmentIntensity=night?.95:1.14
   fill.color.set(night?0x7da8ff:0xfff4ff)
   fill.groundColor.set(night?0x455ea0:0xc8d8f0)
-  fill.intensity=night?.28:.62
+  fill.intensity=night?.17:.62
   sun.color.set(night?0xc4daff:0xffc299)
-  sun.intensity=night?1.32:([1.55,1.65,1.95,2.38,2.68][profile.level]??2.38)
+  sun.intensity=night?.52:([1.55,1.65,1.95,2.38,2.68][profile.level]??2.38)
   if(night)sun.position.set(...moon)
   else sun.position.set(...sunPos)
   const filter=Math.min(profile.filter,renderer.capabilities.getMaxAnisotropy())

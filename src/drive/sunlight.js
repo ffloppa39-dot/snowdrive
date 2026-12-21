@@ -89,7 +89,6 @@ export function sunShadows(renderer,car,ground){
    sun.target.position.set(s.x,s.y+.75,s.z)
    sun.position.copy(sun.target.position).addScaledVector(axis,14)
    sun.target.updateMatrixWorld()
-   renderer.shadowMap.needsUpdate=true
   }
   if(!enabled)return
   const tag=[s.x,s.y,s.z,s.yaw,s.steer,s.grade,s.bank].join('/')
@@ -141,7 +140,7 @@ export function paintProbe(renderer,scene,car,ground){
  const names=['Nero','Glass','Tint','Backlight','Mirror','Alloy','HeadlampGlass','Exhaust','Chrome','Carbon','Rotor','Cavallino']
  car.root.traverse(o=>{
   const m=o.material
-  if(!m?.isMeshStandardMaterial||!names.includes(m.name)||decorated.has(m))return
+  if(!m?.isMeshStandardMaterial||m.userData.cabin||!names.includes(m.name)||decorated.has(m))return
   decorated.add(m)
   const prepare=m.onBeforeCompile,key=m.customProgramCacheKey()
   m.onBeforeCompile=(shader,r)=>{
@@ -172,7 +171,10 @@ export function paintProbe(renderer,scene,car,ground){
  }
  const order=[0,5,1,4,2,3]
  function draw(s,inside){
-  if(!rig||inside)return
+  if(!rig)return
+  // A stationary exterior cube would leave daylight on the glass if the
+  // driver switched to night from the seat. Use the live sky IBL inside.
+  if(inside){blend.value=0;last=-Infinity;return}
   const shift=Math.hypot(s.x-origin.x,s.y-origin.y,s.z-origin.z)
   const fresh=last===-Infinity||shift>14||s.clock<last
   const minDt=level>=4?.007:level>=3?.014:.042

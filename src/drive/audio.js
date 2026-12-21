@@ -2,6 +2,7 @@
 // reuses noise beds for tyres, spray and the wiper motor.
 import {clamp,spinStrength} from './physics.mjs'
 import {rng} from './pass.mjs'
+import {starterBuffer} from './starter.js'
 const rate=24000
 function texture(ctx,kind,duration,seed){
  const frames=Math.ceil(duration*rate),buffer=ctx.createBuffer(1,frames,rate)
@@ -45,6 +46,7 @@ function texture(ctx,kind,duration,seed){
 }
 export function audio(){
  const sources=[]
+ let effects,transient,sequence
  let ctx,master,cabin,motor,voices,roll,spray,left,right,suspendTimer,on=false
  let engine=0,snow=0,attack=0,powder=0,sweep,servo,swish=0
  function gain(dest,value=0){
@@ -62,6 +64,7 @@ export function audio(){
   master=gain(ctx.destination)
   cabin=ctx.createBiquadFilter();cabin.type='lowpass';cabin.Q.value=-.65;cabin.frequency.value=10000;cabin.connect(master)
   motor=gain(cabin)
+  effects={starting:starterBuffer(ctx,true),stopping:starterBuffer(ctx,false)}
   voices=[.5,1,1.995,3,6,6.025,12].map((r,i)=>{
    const o=ctx.createOscillator(),g=gain(motor,[.112,.287,.139,.236,.144,.091,.023][i])
    o.type=i===0?'triangle':'sine';o.frequency.value=15*r
@@ -99,23 +102,39 @@ export function audio(){
    sources.length=0
   }
   master.gain.setTargetAtTime(on?.56:0,ctx.currentTime,on?.04:.027)
+  if(!on){
+   transient?.stop(ctx.currentTime)
+   transient=sequence=null
+  }
   if(!on)suspendTimer=setTimeout(()=>{if(!on&&ctx.state==='running')ctx.suspend()},210)
  }
- function update(rpm,s,inside=false,glass){
+ function update(ignition,s,inside=false,glass){
   if(!ctx||!on)return
-  const now=ctx.currentTime,v=Math.abs(s.speed),moving=clamp(v*.77)
+  const now=ctx.currentTime,{phase,elapsed,rpm,level}=ignition
+  // Start once per press. Resume at the corresponding sample after pause.
+  if(sequence!==phase){
+   transient?.stop(now)
+   transient=null
+   sequence=phase
+   if(effects[phase]){
+    transient=ctx.createBufferSource()
+    transient.buffer=effects[phase];transient.connect(cabin)
+    transient.start(now+Math.max(0,-elapsed),Math.max(0,elapsed))
+   }
+  }
+  const v=Math.abs(s.speed),moving=clamp(v*.77)
   const force=clamp(v/26),slip=clamp(Math.abs(s.slip)*1.69+Number(s.hand)*.62+.17*Number(s.brake))
   const dig=s.dig||0,coarse=clamp(s.soft+.76*s.hit),spin=spinStrength(s)
   const turn=clamp(s.road.h*.18,-.53,.53)*coarse
   const lugs=.88+.12*Math.sin(s.frontSpin*1.21)+.072*Math.sin(s.frontSpin*5.1+.71)
   const dust=clamp(.45+.30*Math.sin(s.road.d*.68)+.16*Math.sin(s.road.d*2.49+.01*s.road.d))
-  engine=.108+s.throttle*.159+.025*force
+  engine=level*(.108+s.throttle*.159+.025*force)
   snow=moving*(.105+.215*force+.156*coarse+.04*slip)*lugs
   attack=moving*(.117+.142*Math.sqrt(force)+.123*dust+.365*coarse+.16*s.hit)+.28*dig+.16*spin
   powder=moving*(.015+.075*force+.233*slip+.13*coarse)+.13*s.hit+.16*dig+.22*spin
   const pitch=.55+.57*force+.25*slip+.095*dust+.31*spin
-  for(const {o,r} of voices)o.frequency.setTargetAtTime(r*rpm/60,now,.047)
-  motor.gain.setTargetAtTime(engine,now,.067)
+  for(const {o,r} of voices)o.frequency.setTargetAtTime(r*rpm/60,now,ignition.busy?.019:.047)
+  motor.gain.setTargetAtTime(engine,now,ignition.running?.067:.016)
   roll.gain.setTargetAtTime(snow,now,.033)
   roll.rate.setTargetAtTime(.52+.77*force,now,.082)
   spray.gain.setTargetAtTime(powder,now,.049)
@@ -137,5 +156,5 @@ export function audio(){
   }
   cabin.frequency.setTargetAtTime(inside?2280:10300,now,.081)
  }
- return {prepare,active,update,read:()=>({state:ctx?.state||'idle',on,engine,snow,attack,powder,swish})}
+ return {prepare,active,update,read:()=>({state:ctx?.state||'idle',on,engine,snow,attack,powder,swish,sequence})}
 }

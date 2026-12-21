@@ -1,30 +1,14 @@
 // Flexible snow poles. One draw call, even in mirror views. The marker
 // folds out of the way instead of behaving like a rigid obstacle.
 import * as T from 'three'
-import {sample,rng,length,delta,ease} from './pass.mjs'
-import {heightAt} from './snowfield.mjs'
+import {delta,ease} from './pass.mjs'
+import {snowMarkers} from './markers.mjs'
 import {air,beams} from './light.js'
 export function poles(scene,uniforms){
  const shape=new T.CylinderGeometry(.0175,.0225,1,8,1,false).translate(0,.5,0)
  const g=new T.InstancedBufferGeometry()
  g.setAttribute('position',shape.attributes.position);g.setAttribute('normal',shape.attributes.normal);g.setIndex(shape.index)
- const rnd=rng(7347),posts=[]
- function marker(d,side,first=false){
-  const r=sample(d),h=(r.width+(first?.49:.32+rnd()*.42))*side
-  const x=r.x+r.cs*h,z=r.z+r.sn*h,y=r.y+h*r.bank
-  const lean=first?.132:(rnd()-.6)*.162*side
-  const a=(rnd()-.5)*.122
-  const high=Math.max(heightAt(d,h)+1.18,first?2.18:1.83+rnd()*.54)
-  posts.push({d,x,y,z,high,lx:lean*r.cs+a*r.sn,lz:lean*r.sn-a*r.cs,fx:side*r.cs,fz:side*r.sn,bend:0})
- }
- marker(4.32,-1,true);marker(33.8,1)
- for(let d=72;d<length-18;){
-  const p=sample(d),curve=Math.abs(p.k)>.007
-  const sign=curve&&rnd()>.26?-Math.sign(p.k):rnd()>.5?-1:1
-  marker(d,sign)
-  if(curve&&rnd()<.238)marker(d+2+rnd()*6,-sign)
-  d+=(curve?23:42)+rnd()*(curve?32:58)
- }
+ const posts=snowMarkers()
  const places=new T.InstancedBufferAttribute(new Float32Array(posts.length*4),4)
  const angles=new T.InstancedBufferAttribute(new Float32Array(posts.length*3),3).setUsage(T.DynamicDrawUsage)
  posts.forEach((p,i)=>{

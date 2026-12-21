@@ -288,10 +288,10 @@ function innerGlass(night){
  })
 }
 
-export function windscreen(body,wheel,renderer,night,highBeam){
+export function windscreen(body,renderer,night){
  const pane=body.children.find(o=>o.material?.name==='Glass')
  const outside=pane.material,inner=innerGlass(night)
- const glass=wetGlass(),rig=wiperRig(body,wheel,pane,glass,highBeam,night)
+ const glass=wetGlass(),rig=wiperRig(body,pane,glass,night)
  const map=deposits(glass.pool),cover=blanketMap(glass.layer)
  const uniforms={night,film:{value:map.texture},grain:{value:map.grain},blanket:{value:cover.texture},inside:{value:0},solid:{value:0}}
  const pack=mantle(body,glass.layer,map.grain,night)
@@ -354,5 +354,5 @@ export function windscreen(body,wheel,renderer,night,highBeam){
   warm=false
   return count
  }
- return {glass,draw,pack,configure,hit:rig.hit,read:camera=>({...glass.read(),count,ice:frost3d.read(),shell:solid?frost.geometry.index.count/3:0,body:pack.read(),button:rig.inspect(camera),beam:rig.beam(camera)})}
+ return {glass,draw,pack,configure,read:()=>({...glass.read(),count,ice:frost3d.read(),shell:solid?frost.geometry.index.count/3:0,body:pack.read()})}
 }

@@ -11,6 +11,7 @@ import {vehicle} from './car.js'
 import {world} from './world.js'
 import {powder} from './powder.js'
 import {audio} from './audio.js'
+import {ignition,gearAt} from './ignition.mjs'
 import {profiles,preferences,save,useTape,setupMenu,paddock} from './settings.js'
 import {handwheel} from './steering.js'
 import {paintProbe,sunShadows} from './sunlight.js'
@@ -64,7 +65,7 @@ async function start(){
   optics?.resize(canvas.width,canvas.height,quality)
  }
  resize();addEventListener('resize',resize)
- const sound=audio()
+ const sound=audio(),engine=ignition()
  const light={night:{value:0},highBeam:{value:0}}
  let worldPct=0,carPct=0
  const updateLoadText=()=>{
@@ -85,7 +86,7 @@ async function start(){
  const wheel=handwheel($('handwheel'),requestDraw)
  optics=lens(renderer,scene,light)
  const keys={KeyW:'gas',ArrowUp:'gas',KeyS:'stop',ArrowDown:'stop',KeyD:'right',ArrowRight:'right',KeyA:'left',ArrowLeft:'left',Space:'hand'}
- let s=place(),input={},paused=opening,hear=false,mode=0,acc=0,prev=0,camYaw=s.yaw,orbit=0,tilt=0,zoom=1,drag=null,rpm=900
+ let s=place(),input={},paused=opening,hear=false,mode=0,acc=0,prev=0,camYaw=s.yaw,orbit=0,tilt=0,zoom=1,drag=null
  let cabin=driverMotion(s)
  let preference=false,handTap=false,frames=0,framesTime=0,presented=0,outside=0,parkedView=false
  const fingers=new Map()
@@ -210,10 +211,17 @@ async function start(){
  function reset(){relocate(0,0,false,true)}
  function relocate(d,h=0,reverse=false,keepTracks=false){
   glass.reset();car.screen.pack.reset();$('wipe').setAttribute('aria-pressed','false')
-  clear();s=place(d,h,reverse);cabin=driverMotion(s);camYaw=s.yaw;acc=prev=0;rpm=900;dust.reset(keepTracks);centerView()
+  clear();s=place(d,h,reverse);engine.reset();s.engineRunning=engine.running
+  cabin=driverMotion(s);camYaw=s.yaw;acc=prev=0;dust.reset(keepTracks);centerView()
  }
  function enableDriveAudio(){
   if(!preference&&!hear)toggleSound()
+ }
+ function toggleEngine(){
+  if(paused||!engine.press())return
+  s.engineRunning=false
+  enableDriveAudio()
+  requestDraw()
  }
  function toggleWipers(){
   if(paused)return
@@ -241,11 +249,12 @@ async function start(){
  const toggleCabin=()=>selectCamera(mode===3?outside:3)
  $('seat').onclick=toggleCabin;$('wipe').onclick=toggleWipers
  $('beam').onclick=toggleBeam
+ $('startMotor').onclick=toggleEngine
  $('cam').onclick=cameraChange;$('restart').onclick=reset;$('pause').onclick=()=>pause(true)
  $('resume').onclick=()=>pause(false);$('sound').onclick=toggleSound
  setupFullscreen()
  document.querySelectorAll('button').forEach(el=>el.addEventListener('click',()=>el.blur()))
- const actions={KeyR:reset,KeyC:cameraChange,KeyV:toggleCabin,KeyM:toggleSound,KeyX:toggleWipers,KeyH:toggleBeam}
+ const actions={KeyR:reset,KeyC:cameraChange,KeyV:toggleCabin,KeyM:toggleSound,KeyX:toggleWipers,KeyH:toggleBeam,KeyE:toggleEngine}
  addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return
   if(e.code==='Escape'&&paused&&fullscreen())return
@@ -306,7 +315,7 @@ async function start(){
   if(!drag&&mode!==3)orbit=Math.atan2(Math.sin(orbit),Math.cos(orbit))
   requestDraw()
  }
- const overSwitch=e=>mode===3&&car.screen.hit(camera,e.clientX,e.clientY,e.pointerType==='touch')
+ const overSwitch=e=>mode===3&&car.switches.hit(camera,e.clientX,e.clientY,e.pointerType==='touch')
  const overRim=e=>mode===3&&prefs.steering==='wheel'&&car.onRim(camera,e.clientX,e.clientY)
  canvas.ondblclick=e=>{if(!paused&&!overSwitch(e))centerView()}
  canvas.onpointerdown=e=>{
@@ -351,7 +360,8 @@ async function start(){
   if(wheel.up(e))return
   if(keyTap?.id===e.pointerId){
    if(e.type==='pointerup'&&Math.hypot(e.clientX-keyTap.x,e.clientY-keyTap.y)<7){
-    if(keyTap.button==='beam')toggleBeam()
+    if(keyTap.button==='ignition')toggleEngine()
+    else if(keyTap.button==='beam')toggleBeam()
     else toggleWipers()
    }
    keyTap=null
@@ -361,14 +371,16 @@ async function start(){
  addEventListener('blur',()=>{if(!paused&&(s.speed||active.size||hear))pause(true);else clear()})
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused)pause(true)})
  const hud={speed:-1,gear:'',rpm:-1,angle:-1,sliding:false,moving:false}
- const ranges=[0,52,87,120,151,190,230]
- function gearAt(km){
-  let gear=1
-  while(km>ranges[gear]&&gear<6)gear++
-  return gear
- }
  function indicators(km,currentGear){
-  const v=Math.round(km),bar=Math.round(100-rpm/90),angle=Math.round(Math.abs(s.slip)*180/Math.PI)
+  if(hud.phase!==engine.phase){
+   const button=$('startMotor')
+   button.hidden=engine.running
+   button.disabled=engine.busy
+   $('motorLabel').textContent=engine.phase==='stopping'?'Остановка двигателя':
+    engine.phase==='starting'?'Запуск двигателя…':'Завести двигатель'
+   hud.phase=engine.phase
+  }
+  const v=Math.round(km),bar=Math.round(100-engine.rpm/90),angle=Math.round(Math.abs(s.slip)*180/Math.PI)
   const moving=km>(hud.moving?.45:5),sliding=km>9&&Math.abs(s.slip)>.22
   if(hud.speed!==v)$('speed').textContent=hud.speed=v
   if(hud.gear!==currentGear)$('gear').textContent=hud.gear=currentGear
@@ -396,15 +408,10 @@ async function start(){
   // the chase camera along the shortest arc when driving forward.
   if(s.speed>0||input.gas)parkedView=false
   if(!drag&&!parkedView){orbit=damp(orbit,0,5,dt);tilt=damp(tilt,0,6,dt)}
-  const gear=gearAt(km)
-  // Gear and speedometer follow road speed. The tach and V12 follow
-  // the driven axle as it spins up and bites again in the same gear.
-  const motor=(km+3.6*s.wheelSlip)/ranges[gear]*7050+900+s.throttle*(240+1050*s.loose+2010*s.dig)
-  rpm=damp(rpm,Math.min(motor,8750),13,dt)
-  const currentGear=km<.25?'N':s.speed<0?'R':gear
+  const currentGear=!engine.running||km<.25?'N':s.speed<0?'R':gearAt(km)
   const model=inside?cabin.sample(acc/step):s
   ground.move(model);dust.draw()
-  car.update(model,dt,rpm,currentGear,inside)
+  car.update(model,dt,engine.rpm,currentGear,inside,engine)
   if(prefs.steering==='wheel')wheel.display(s.steer)
   if(inside){
    camera.near=.055
@@ -417,7 +424,7 @@ async function start(){
   camera.updateProjectionMatrix()
   environment(model,inside)
   const drops=car.screen.draw(camera,inside,model.clock)
-  sound.update(rpm,s,inside,glass)
+  sound.update(engine,s,inside,glass)
   indicators(km,currentGear)
   optics.render(camera,model,inside,dt,drops)
   presented++
@@ -433,6 +440,7 @@ async function start(){
   while(acc+1e-10>=step){
    input.steering=wheel.value
    advance(s,handTap?{...input,hand:true}:input,step,car.screen.pack.contact)
+   engine.tick(s);s.engineRunning=engine.running
    cabin.tick(gearAt(s.speed*3.6))
    handTap=false;dust.sample(s,step);glass.tick(s,step);car.screen.pack.tick(s,step)
    acc=Math.max(0,acc-step)
@@ -446,7 +454,7 @@ async function start(){
    }
   }
   const recentering=!parkedView&&(Math.abs(orbit)>.0001||Math.abs(tilt)>.0001)
-  if(mode===3||busy()||glass.layer.active||car.screen.pack.active||glass.active||glass.running||s.speed!==0||active.size||drag||wheel.active||recentering||Math.abs(s.yawRate)>.001)rest=0
+  if(engine.busy||mode===3||busy()||glass.layer.active||car.screen.pack.active||glass.active||glass.running||s.speed!==0||active.size||drag||wheel.active||recentering||Math.abs(s.yawRate)>.001)rest=0
   else rest+=dt
   if(rest<1.6)loop=requestAnimationFrame(frame);else prev=0
  }
@@ -457,7 +465,7 @@ async function start(){
  else{draw(step);requestDraw()}
  $('launchText').textContent=opening?'Начать заезд':'Продолжить'
  $('launch').disabled=false;document.body.dataset.ready='1'
- if(['#test','#inspect'].includes(location.hash))window.testDrive={heightAt,read:()=>({...s,cover:snowInfo(),mode,paused,hear,camYaw,quality,rpm,orbit,tilt,zoom,presented,model:car.state(),windshield:car.screen.read(camera),snow:dust.info(),audio:sound.read(),controls:{...prefs,angle:wheel.value},render:{...renderer.info.render,...optics.state(),shadows:shadows.frames(),probe:probe.frames()}}),redraw:requestDraw,relocate,selectCamera,look:(a,t=0,z=1)=>{orbit=a;tilt=t;zoom=z;parkedView=true;requestDraw()}}
+ if(['#test','#inspect'].includes(location.hash))window.testDrive={heightAt,read:()=>({...s,cover:snowInfo(),mode,paused,hear,camYaw,quality,rpm:engine.rpm,ignition:engine.read(),orbit,tilt,zoom,presented,model:car.state(),windshield:{...car.screen.read(),...car.switches.read(camera)},snow:dust.info(),audio:sound.read(),controls:{...prefs,angle:wheel.value},render:{...renderer.info.render,...optics.state(),shadows:shadows.frames(),probe:probe.frames()}}),redraw:requestDraw,relocate,selectCamera,look:(a,t=0,z=1)=>{orbit=a;tilt=t;zoom=z;parkedView=true;requestDraw()}}
 }
 start().catch(e=>{
  console.error(e);$('startError').hidden=false;$('launch').hidden=true

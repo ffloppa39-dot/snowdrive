@@ -1,10 +1,12 @@
 import * as T from 'three'
-import {loadCarModel} from '../car/embedded.js'
+import {driverHands} from '../car/hands.js'
+import {loadCarModel,loadGlove} from '../car/embedded.js'
 import {canvas} from './world.js'
 import {clamp} from './physics.mjs'
 import {pivot,stance,rollingRadius,wheelAngle} from '../car/kinematics.mjs'
 import {finish,tailBloom} from '../car/finish.js'
 import {cabinLighting} from '../car/cabin.js'
+import {wheelSwitches} from './switches.js'
 import {windscreen} from './windscreen.js'
 import {readouts,rearView} from './dashboard.js'
 
@@ -94,8 +96,12 @@ function createVolumetricCones(body,night,highBeam){
 }
 
 export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgress){
- const [car,leather]=await Promise.all([
+ const [car,glove,leather]=await Promise.all([
   loadCarModel(hdCar,onProgress),
+  loadGlove().catch(error=>{
+   console.warn('Gloves unavailable, continuing without the driver model',error)
+   return null
+  }),
   new T.TextureLoader().loadAsync('./assets/leather.webp').catch(()=>{
    console.warn('Leather detail unavailable, using the base cabin materials')
    return null
@@ -128,8 +134,10 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
   }
   m.customProgramCacheKey=()=>key+'-snow-fill'
  })
- const screen=windscreen(body,wheel,renderer,night,highBeam)
+ const screen=windscreen(body,renderer,night)
+ const switches=wheelSwitches(wheel,screen.glass,highBeam)
  const digits=readouts(mats)
+ const hands=driverHands(cabin,wheel,glove)
  const updateCabin=cabinLighting(body,{cabin,wheel,hand},night,leather)
  const rear=rearView(scene,renderer,root,body,cabin,screen.pack,night)
  const volumetrics=createVolumetricCones(body,night,highBeam)
@@ -170,7 +178,7 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
 
  const neutral={x:0,y:0,z:0,pitch:0,yaw:0,roll:0,fov:0}
  let head=neutral
- function update(s,dt,rpm,gear,inside){
+ function update(s,dt,rpm,gear,inside,engine){
   root.position.set(s.x,s.y,s.z);root.rotation.set(Math.atan(s.grade),-s.yaw,Math.atan(s.bank),'YXZ')
   const sprung=stance(s)
   body.rotation.set(sprung.roll+.0045*s.pushSide,0,sprung.pitch-.006*s.nose)
@@ -192,7 +200,9 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
    rear.visible(inside)
    for(const part of [...wheels,...calipers])part.visible=!inside
   }
-  animate(steer,rpm)
+  const turn=animate(steer,rpm)
+  hands.update(inside,turn,engine)
+  switches.update(engine)
   updateCabin()
   digits(Math.abs(s.speed)*3.6,gear)
   const brake=s.hand||s.brake
@@ -229,7 +239,7 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
  function state(){
   let tris=0
   car.traverse(o=>{if(o.isMesh&&o.geometry?.index)tris+=o.geometry.index.count/3})
-  return {steer,triangles:tris,hd:hdCar,handwheel:wheel.quaternion.toArray(),needle:hand.quaternion.toArray(),
+  return {steer,hands:hands.read(),triangles:tris,hd:hdCar,handwheel:wheel.quaternion.toArray(),needle:hand.quaternion.toArray(),
    head:{offset:[+head.x.toFixed(5),+head.y.toFixed(5),+head.z.toFixed(5)],angles:[+head.pitch.toFixed(5),+head.yaw.toFixed(5),+head.roll.toFixed(5)],fov:+head.fov.toFixed(3)},
    wheelAngles:wheels.map(w=>w.rotation.y),wheelSpins:wheels.map(w=>w.rotation.z),
    caliperAngles:calipers.map(c=>c.rotation.y),shiftLights:Array.from('ABCDE',k=>mats['Shift'+k].emissiveIntensity),
@@ -247,7 +257,7 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
   if(Math.hypot(x-cx,y-cy)<r*1.09)return {x:cx,y:cy,r}
  }
  return {
-  update,driver,mirrors,glow,lights,state,screen,body,root,onRim,
+  update,driver,mirrors,glow,lights,state,screen,switches,body,root,onRim,
   configure(p){rear.configure(p);volumetrics.configure(p)}
  }
 }

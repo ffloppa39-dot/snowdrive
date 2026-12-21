@@ -12,7 +12,7 @@ function treadSpeed(current,target,decay,dt){
 }
 export function initial(){
  return {x:0,z:0,yaw:0,course:0,yawRate:0,speed:0,slip:0,steer:0,throttle:0,
-  brake:false,loose:0,lock:0,hand:false,reverseDelay:0,ax:0,ay:0,spin:0,frontSpin:0,
+  engineRunning:true,brake:false,loose:0,lock:0,hand:false,reverseDelay:0,ax:0,ay:0,spin:0,frontSpin:0,
   tractionLoad:0,wheelSlip:0,surgeSlip:0,powerSlip:0,turnRate:0,
   breakaway:0,launchSide:0,launchYaw:0,launchRate:0,launchCourse:0}
 }
@@ -77,7 +77,7 @@ export function tick(s,k,dt=step,road=null){
  if(!k.stop)s.reverseDelay=0
  if(s.brake && !back)s.reverseDelay=.28
  else s.reverseDelay=Math.max(0,s.reverseDelay-dt)
- const powered=!s.brake&&pedal!==0&&!(pedal<0&&s.reverseDelay>0)
+ const powered=s.engineRunning!==false&&!s.brake&&pedal!==0&&!(pedal<0&&s.reverseDelay>0)
  s.throttle=damp(s.throttle,powered?pressure:0,powered?8:13,dt)
  const analog=Number.isFinite(k.steering)
  const wheel=analog?clamp(k.steering,-1,1):Number(!!k.right)-Number(!!k.left)

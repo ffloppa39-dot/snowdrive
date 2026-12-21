@@ -170,13 +170,15 @@ export function finish(car,studio=false){
  const axis=new T.Vector3(1,.347,0).normalize(),spindle=new T.Vector3(1,.28,0).normalize()
  const led=Array.from('ABCDE',k=>mats['Shift'+k])
  function animate(steer,rpm){
-  wheel.quaternion.setFromAxisAngle(axis,-steer*6.8)
+  const turn=-steer*6.8
+  wheel.quaternion.setFromAxisAngle(axis,turn)
   hand.quaternion.setFromAxisAngle(spindle,-rpm*.000471238898)
   led.forEach((v,i)=>{
    const lit=rpm>4900+i*802
    v.emissive.set(i<3?0xff3614:0x2ea0ff);v.emissiveIntensity=lit?4.2:0
    v.color.set(lit?0xffffff:0x23252d)
   })
+  return turn
  }
  function transmission(inside){
   for(const m of windows)m.opacity=inside?.038:windowStrength[m.name]

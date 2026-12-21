@@ -3,9 +3,10 @@ const http=require('node:http')
 const fs=require('node:fs')
 const path=require('node:path')
 const {chromium}=require('../../work/qa/node_modules/playwright-core')
+const checkControls=require('./controls.cjs')
 
 const root=path.resolve(__dirname,'..')
-const dist=path.join(root,'dist')
+const dist=path.resolve(root,process.env.ASSETS||'dist')
 const outDir=path.join(root,'qa-out')
 fs.mkdirSync(outDir,{recursive:true})
 
@@ -43,21 +44,7 @@ function startServer(){
 
 const chromePath=process.env.CHROME||process.env.HOME+'/Library/Caches/ms-playwright/chromium-1223/chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
 
-async function verifyDesktop(baseUrl){
- const browser=await chromium.launch({executablePath:chromePath,args:['--enable-gpu','--use-angle=metal']})
- try{
-  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:2})
-  const errors=[],warnings=[]
-  page.on('pageerror',e=>{console.error('PAGEERROR:',e.message);errors.push('PAGEERROR: '+e.message)})
-  page.on('console',m=>{
-   const txt=m.text()
-   console.log('BROWSER:',m.type(),txt.slice(0,300))
-   if(m.type()==='error')errors.push('CONSOLE_ERR: '+txt.slice(0,600))
-   else if(m.type()==='warning'&&/THREE\.WebGLProgram|GL_INVALID|Shader/i.test(txt))warnings.push(txt.slice(0,600))
-  })
-  page.on('requestfailed',r=>console.error('REQ_FAIL:',r.url(),r.failure()?.errorText))
-  page.on('response',r=>{if(r.status()>=400){console.error('HTTP_ERR:',r.status(),r.url());errors.push(`HTTP ${r.status()} ${r.url()}`)}})
-
+async function installClock(page){
   await page.addInitScript(()=>{
    if(location.hash!=='#inspect')return
    const queue=new Map(),paint=requestAnimationFrame.bind(window)
@@ -93,7 +80,24 @@ async function verifyDesktop(baseUrl){
     return {...testDrive.read(),samples}
    }
   })
+}
 
+async function verifyDesktop(baseUrl){
+ const browser=await chromium.launch({executablePath:chromePath,args:['--enable-gpu','--use-angle=metal']})
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:2})
+  const errors=[],warnings=[]
+  page.on('pageerror',e=>{console.error('PAGEERROR:',e.message);errors.push('PAGEERROR: '+e.message)})
+  page.on('console',m=>{
+   const txt=m.text()
+   console.log('BROWSER:',m.type(),txt.slice(0,300))
+   if(m.type()==='error')errors.push('CONSOLE_ERR: '+txt.slice(0,600))
+   else if(m.type()==='warning'&&/THREE\.WebGLProgram|GL_INVALID|Shader/i.test(txt))warnings.push(txt.slice(0,600))
+  })
+  page.on('requestfailed',r=>console.error('REQ_FAIL:',r.url(),r.failure()?.errorText))
+  page.on('response',r=>{if(r.status()>=400){console.error('HTTP_ERR:',r.status(),r.url());errors.push(`HTTP ${r.status()} ${r.url()}`)}})
+
+  await installClock(page)
   await page.goto(baseUrl+'#inspect')
   await page.waitForFunction(()=>document.body.dataset.ready==='1'||!document.querySelector('#startError').hidden,null,{timeout:35000,polling:50})
   assert.equal(await page.locator('#startError').isHidden(),true,'Start error shown: '+errors.join('; '))
@@ -122,8 +126,8 @@ async function verifyDesktop(baseUrl){
   assert(menuState.model.triangles>950000,`Expected >950k HD triangles, got ${menuState.model.triangles}`)
   await page.screenshot({path:path.join(outDir,'01-cinema-day-menu.jpg'),quality:93})
 
-  // Launch race in Day Cinema HDR
-  await page.click('#launch')
+  // Controls finish back at the start line in the original exterior view.
+  await checkControls(page,n=>page.evaluate(n=>present(n),n),outDir)
   await page.evaluate(()=>present(4))
 
   // Inspect 3/4 front-side glossy reflection angle in Day HDR
@@ -240,6 +244,7 @@ async function verifyMobileTouch(baseUrl){
   const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:844,height:390},deviceScaleFactor:2})
   const errors=[]
   page.on('pageerror',e=>errors.push('TOUCH_ERR: '+e.message))
+  await installClock(page)
   await page.goto(baseUrl+'#inspect')
   await page.waitForFunction(()=>document.body.dataset.ready==='1'||!document.querySelector('#startError').hidden,null,{timeout:35000,polling:50})
   assert.equal(await page.locator('#startError').isHidden(),true,'Mobile error: '+errors.join('; '))
@@ -247,6 +252,7 @@ async function verifyMobileTouch(baseUrl){
   console.log('Mobile Touch state:',{preset:state.controls.preset,hd:state.model.hd,triangles:Math.round(state.model.triangles),hdr:state.render.hdr})
   assert.equal(state.controls.preset,'medium')
   assert.equal(state.model.hd,false,'Mobile touch uses fast 462k GLB by default')
+  await checkControls(page,n=>page.evaluate(n=>present(n),n),outDir,true)
   assert.deepEqual(errors,[])
  }finally{
   await browser.close()

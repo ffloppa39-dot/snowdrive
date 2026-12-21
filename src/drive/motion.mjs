@@ -75,7 +75,7 @@ export function advance(s,k,dt=step,contact){
  }
  // In deep snow the rear wheels can spin even when the car has
  // lost momentum. The handbrake still locks both wheels immediately.
- const drive=Number(!!k.gas)-Number(!!k.stop)
+ const drive=s.engineRunning===false?0:Number(!!k.gas)-Number(!!k.stop)
  const bogged=drive*s.road.outward>0&&!s.hand&&!s.brake
  const digging=bogged?s.throttle*clamp(s.road.deep*1.48)*ease(1-abs(s.speed)/5.8):0
  s.dig=damp(s.dig,digging,12,dt)

@@ -180,4 +180,21 @@ body.night #tour{color:var(--ink);background:#e5edf9f2}
 @media(max-width:436px){header div{display:none}header #mount{display:block;width:34px;height:34px}}
 @media(max-width:317px){header #mount{display:none}}
 @media(max-width:356px){nav{gap:4px}nav button{width:31px;height:31px}}
+#startMotor:not([hidden]){
+ position:fixed;left:50%;transform:translateX(-50%);top:max(var(--pad),calc(env(safe-area-inset-top) + 5px));
+ display:flex;align-items:center;gap:9px;min-height:42px;padding:6px 11px;
+ border:1px solid #ffffff50;background:#0b111deb;color:white;border-radius:12px;
+ box-shadow:0 3px 15px #02071542;white-space:nowrap;font-size:13px
+}
+#startMotor:not(:disabled):hover{background:#261822;border-color:#ff8063}
+#startMotor svg{width:19px;height:19px;color:#ff5537}
+#startMotor kbd{min-width:21px;height:21px;margin:0;padding:0 5px;font-size:11px;border-color:#fff5;background:#fff1}
+#startMotor:disabled{pointer-events:none}
+#startMotor:disabled kbd{display:none}
+@media(max-width:1080px){#startMotor:not([hidden]){top:max(64px,calc(var(--pad) + 52px),calc(env(safe-area-inset-top) + 58px));min-height:37px}}
+@media(pointer:coarse),(max-width:690px){#startMotor kbd{display:none}}
+@media(max-width:520px) and (orientation:portrait){#startMotor:not([hidden]){left:var(--pad);transform:none;font-size:12px}}
+@media(max-width:960px){
+ body:has(#startMotor:not([hidden])) #beamState{top:calc(100% + 64px)}
+}
 PEDALS_STYLES

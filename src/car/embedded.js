@@ -39,3 +39,9 @@ export async function loadCarModel(hd=true,onProgress){
  }
  return (await new GLTFLoader().parseAsync(bytes,'./assets/')).scene
 }
+
+export async function loadGlove(){
+ const bytes=await streamGzipBuffer('./assets/glove.glb.gz')
+ const {scene}=await new GLTFLoader().parseAsync(bytes,'./assets/')
+ return scene.children[0].geometry
+}

@@ -128,6 +128,10 @@ GRID_STYLES
 <button id="pause" title="Пауза и выбор участка (P / Esc)" aria-label="Пауза и выбор участка" aria-keyshortcuts="P Escape" aria-controls="tour"><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></svg></button>
 <span id="beamState" role="status"></span>
 </nav>
+<button id="startMotor" hidden aria-keyshortcuts="E" aria-live="polite" title="Запуск и остановка двигателя (E)">
+ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6.5 5.6a9 9 0 1 0 11 0"/></svg>
+ <span id="motorLabel">Завести двигатель</span><kbd>E</kbd>
+</button>
 <footer>
 <div><kbd data-key="gas">W</kbd>Газ</div>
 <div><kbd data-key="stop">S</kbd>Тормоз / назад</div>

@@ -110,7 +110,7 @@ const grain=`
  roughnessFactor=clamp(roughnessFactor-.175*relief,.25,.98);
  diffuseColor.rgb*=1.+.42*relief;
 `
-const trim=new Set(['Leather','Hide','Alcantara','Suede','Headliner','Perforated'])
+const trim=new Set(['DrivingGlove','Leather','Hide','Alcantara','Suede','Headliner','Perforated'])
 const alloy=new Set(['Satin','Steel','Brushed','Nickel'])
 const cluster=new Set(['InfoL','InfoR','GearFace','DialFace'])
 
@@ -177,8 +177,10 @@ export function cabinLighting(body,{cabin,wheel,hand},night,leather){
     shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
      vPart=position;
-     vCabin=(cabinFromWorld*modelMatrix*vec4(position,1.)).xyz;
      ${textured?'vBlend=normal*normal;vBlend*=vBlend;':''}`)
+    .replace('#include <project_vertex>',`
+     vCabin=(cabinFromWorld*modelMatrix*vec4(transformed,1.)).xyz;
+     #include <project_vertex>`)
    shader.fragmentShader=sampler+blend+lighting+shader.fragmentShader
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+(textured?grain:''))
     .replace('#include <lights_fragment_begin>','mat3 viewToCabin=mat3(cabinFromWorld)*transpose(mat3(viewMatrix));\n'+lights)

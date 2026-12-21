@@ -5,6 +5,7 @@ import {datum} from './ledges.mjs'
 import {wrapAngle,sample} from './pass.mjs'
 import {heightAt,snowInfo,busy,restoreSnow} from './snowfield.mjs'
 import {chase} from './chase.js'
+import {driverMotion} from './driver.mjs'
 import {lens} from './camera.js'
 import {vehicle} from './car.js'
 import {world} from './world.js'
@@ -85,6 +86,7 @@ async function start(){
  optics=lens(renderer,scene,light)
  const keys={KeyW:'gas',ArrowUp:'gas',KeyS:'stop',ArrowDown:'stop',KeyD:'right',ArrowRight:'right',KeyA:'left',ArrowLeft:'left',Space:'hand'}
  let s=place(),input={},paused=opening,hear=false,mode=0,acc=0,prev=0,camYaw=s.yaw,orbit=0,tilt=0,zoom=1,drag=null,rpm=900
+ let cabin=driverMotion(s)
  let preference=false,handTap=false,frames=0,framesTime=0,presented=0,outside=0,parkedView=false
  const fingers=new Map()
  const span=()=>{
@@ -164,7 +166,7 @@ async function start(){
  }
  function pause(value){
   if(settings)return
-  clear();paused=value;prev=0;acc=0
+  clear();paused=value;prev=0
   $('instruments').inert=value
   $('title').textContent='Пауза';$('overlay').hidden=!value
   $('tour').hidden=$('credits').hidden=!value
@@ -209,7 +211,7 @@ async function start(){
  function reset(){relocate(0,0,false,true)}
  function relocate(d,h=0,reverse=false,keepTracks=false){
   glass.reset();car.screen.pack.reset();$('wipe').setAttribute('aria-pressed','false')
-  clear();s=place(d,h,reverse);camYaw=s.yaw;acc=prev=0;rpm=900;dust.reset(keepTracks);centerView()
+  clear();s=place(d,h,reverse);cabin=driverMotion(s);camYaw=s.yaw;acc=prev=0;rpm=900;dust.reset(keepTracks);centerView()
  }
  function enableDriveAudio(){
   if(!preference&&!hear)toggleSound()
@@ -361,6 +363,11 @@ async function start(){
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused)pause(true)})
  const hud={speed:-1,gear:'',rpm:-1,angle:-1,sliding:false,moving:false}
  const ranges=[0,52,87,120,151,190,230]
+ function gearAt(km){
+  let gear=1
+  while(km>ranges[gear]&&gear<6)gear++
+  return gear
+ }
  function indicators(km,currentGear){
   const v=Math.round(km),bar=Math.round(100-rpm/90),angle=Math.round(Math.abs(s.slip)*180/Math.PI)
   const moving=km>(hud.moving?.45:5),sliding=km>9&&Math.abs(s.slip)>.22
@@ -385,32 +392,32 @@ async function start(){
   // the chase camera along the shortest arc when driving forward.
   if(s.speed>0||input.gas)parkedView=false
   if(!drag&&!parkedView){orbit=damp(orbit,0,5,dt);tilt=damp(tilt,0,6,dt)}
-  let gear=1
-  while(km>ranges[gear]&&gear<6)gear++
+  const gear=gearAt(km)
   // Gear and speedometer follow road speed. The tach and V12 follow
   // the driven axle as it spins up and bites again in the same gear.
   const motor=(km+3.6*s.wheelSlip)/ranges[gear]*7050+900+s.throttle*(240+1050*s.loose+2010*s.dig)
   rpm=damp(rpm,Math.min(motor,8750),13,dt)
   const currentGear=km<.25?'N':s.speed<0?'R':gear
-  ground.move(s);dust.draw()
-  car.update(s,dt,rpm,currentGear,inside)
+  const model=inside?cabin.sample(acc/step):s
+  ground.move(model);dust.draw()
+  car.update(model,dt,rpm,currentGear,inside)
   if(prefs.steering==='wheel')wheel.display(s.steer)
   if(inside){
    camera.near=.055
-   const headFov=car.driver(camera,s,orbit,tilt)||0
-   camera.fov=61+clamp(km/150)*3+portrait*16+headFov
+   car.driver(camera,orbit,tilt)
+   camera.fov=61+portrait*16+model.head.fov
   }else{
    chase(camera,s,mode,portrait,camYaw+orbit,tilt,zoom,km,ground.read,light.night.value)
    car.glow(camera,s.hand||s.brake)
   }
   camera.updateProjectionMatrix()
-  environment(s,inside)
-  if(inside)car.mirrors(camera,s,ground.view)
+  environment(model,inside)
+  if(inside)car.mirrors(camera,model,ground.view)
   ground.view(camera)
-  const drops=car.screen.draw(camera,inside,s.clock)
+  const drops=car.screen.draw(camera,inside,model.clock)
   sound.update(rpm,s,inside,glass)
   indicators(km,currentGear)
-  optics.render(camera,s,inside,dt,drops)
+  optics.render(camera,model,inside,dt,drops)
   presented++
  }
  let loop=0,rest=0
@@ -419,11 +426,14 @@ async function start(){
   loop=0;if(paused)return
   const dt=prev?clamp((t-prev)/1000,0,.1):step
   prev=t;acc+=dt
-  while(acc>=step){
+  // Fractional RAF timestamps can leave a tick just short of complete.
+  // Don't let the next input take over that tick at a frame boundary.
+  while(acc+1e-10>=step){
    input.steering=wheel.value
    advance(s,handTap?{...input,hand:true}:input,step,car.screen.pack.contact)
+   cabin.tick(gearAt(s.speed*3.6))
    handTap=false;dust.sample(s,step);glass.tick(s,step);car.screen.pack.tick(s,step)
-   acc-=step
+   acc=Math.max(0,acc-step)
   }
   draw(dt)
   if(Math.abs(s.speed)>1){

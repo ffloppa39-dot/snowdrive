@@ -1,0 +1,82 @@
+<div id="footwell">
+ <svg class="pedalPaint" width="0" height="0" aria-hidden="true">
+  <defs>
+   <linearGradient id="edgeSteel" x1="0" y1="0" x2=".22" y2="1">
+    <stop stop-color="#ffffff"/><stop offset=".21" stop-color="#a1adbd"/><stop offset=".38" stop-color="#4a596c"/><stop offset=".8" stop-color="#1a2230"/><stop offset="1" stop-color="#718095"/>
+   </linearGradient>
+   <linearGradient id="pedalMetal" x1="0" y1="0" x2=".86" y2=".62">
+    <stop stop-color="#788492"/><stop offset=".18" stop-color="#cfd8e2"/><stop offset=".37" stop-color="#f4f7fa"/><stop offset=".62" stop-color="#aab7c6"/><stop offset=".83" stop-color="#808e9f"/><stop offset="1" stop-color="#cbd3da"/>
+   </linearGradient>
+   <linearGradient id="rubber" x1="0" y1="0" x2="0" y2="1">
+    <stop stop-color="#545c68"/><stop offset=".24" stop-color="#2b323c"/><stop offset="1" stop-color="#0a0e15"/>
+   </linearGradient>
+   <pattern id="brushed" width="11" height="3.75" patternUnits="userSpaceOnUse" patternTransform="rotate(-6)">
+    <path d="M0 .5h11M0 2.6h11" stroke="#263342" stroke-opacity=".22" stroke-width=".45"/>
+    <path d="M0 1.3h11" stroke="#fff" stroke-opacity=".52" stroke-width=".63"/>
+   </pattern>
+   <g id="bolt">
+    <circle cy=".55" r="2.7" fill="#f0f5fb"/>
+    <circle cy="-.2" r="2.65" fill="#4c5665"/>
+    <circle r="2.05" fill="url(#pedalMetal)"/>
+    <path d="m-1.18 0 .57-1h1.22l.57 1-.57 1H-.61Z" fill="#323c49"/>
+   </g>
+   <g id="tread">
+    <rect x="-8.7" y="-3.1" width="17.4" height="7.2" rx="3.6" fill="#f8fcff"/>
+    <rect x="-8.7" y="-3.95" width="17.4" height="7.25" rx="3.55" fill="#101722"/>
+    <rect x="-7.7" y="-3.15" width="15.4" height="5.7" rx="2.85" fill="url(#rubber)"/>
+    <path d="M-5.6-2H5.6" stroke="#999fa8" stroke-opacity=".46" stroke-width=".57"/>
+   </g>
+   <g id="grip">
+    <circle cy=".65" r="4.75" fill="#e7eef8"/>
+    <circle cy="-.45" r="4.73" fill="#0b111c"/>
+    <circle cy="-.86" r="3.85" fill="url(#rubber)"/>
+    <path d="M-2.6-2.75Q0-5.1 2.6-2.75" stroke="#75818d" stroke-width=".65" fill="none"/>
+   </g>
+   <path id="brakeOutline" d="M6 13Q6 8 12 7L77 4Q83 4 84 10L87 51Q87 57 82 58L14 62Q8 62 8 56Z"/>
+   <path id="gasOutline" d="M11 11Q12 5 18 5L46 3Q52 3 52 10L49 98Q49 105 43 107L12 111Q5 111 5 104L6 69Q6 59 9 47Z"/>
+  </defs>
+ </svg>
+ <button class="pedal" id="brake" data-key="stop" aria-label="Тормоз и задний ход" title="Тормоз и задний ход">
+  <svg viewBox="0 0 94 88" aria-hidden="true">
+   <path d="M31 0H47L55 27H34Z" fill="url(#rubber)" stroke="#101620" stroke-width="2"/>
+   <path d="M35 1L40 21" stroke="#87919e" stroke-width="2"/>
+   <g class="plate" transform="translate(0 12)">
+    <use href="#brakeOutline" fill="#080d15" stroke="#0b121c" stroke-width="6" y="5"/>
+    <use href="#brakeOutline" fill="url(#edgeSteel)" stroke="#111a26" stroke-width="3.4" y="2"/>
+    <use href="#brakeOutline" fill="url(#pedalMetal)" stroke="#f2f6fc" stroke-width="1.6"/>
+    <use href="#brakeOutline" fill="url(#brushed)"/>
+    <g transform="translate(46 33) rotate(-3) skewX(1)">
+     <use href="#bolt" x="-32" y="-20"/><use href="#bolt" x="32" y="-20"/>
+     <use href="#bolt" x="-32" y="20"/><use href="#bolt" x="32" y="20"/>
+     <use href="#tread" x="-20" y="-12"/><use href="#tread" y="-12"/><use href="#tread" x="20" y="-12"/>
+     <use href="#tread" x="-20"/><use href="#tread"/><use href="#tread" x="20"/>
+     <use href="#tread" x="-20" y="12"/><use href="#tread" y="12"/><use href="#tread" x="20" y="12"/>
+     <rect x="-15" y="20" width="30" height="2.45" rx="1.2" fill="#333946"/>
+     <rect class="insert" x="-14" y="20.3" width="28" height="1.7" rx=".85" fill="#da391b"/>
+    </g>
+   </g>
+  </svg>
+ </button>
+ <button class="pedal" id="gas" data-key="gas" aria-label="Газ" title="Газ">
+  <svg viewBox="0 0 59 120" aria-hidden="true">
+   <path d="M13 96H43V116L14 118Z" fill="url(#rubber)" stroke="#0b1019" stroke-width="1.4"/>
+   <g class="plate">
+    <use href="#gasOutline" fill="#080d15" stroke="#0b121c" stroke-width="5.8" y="4.2"/>
+    <use href="#gasOutline" fill="url(#edgeSteel)" stroke="#111a26" stroke-width="3.2" y="2"/>
+    <use href="#gasOutline" fill="url(#pedalMetal)" stroke="#f5f8ff" stroke-width="1.65"/>
+    <use href="#gasOutline" fill="url(#brushed)"/>
+    <use href="#bolt" x="18" y="12"/><use href="#bolt" x="45" y="10.5"/>
+    <use href="#bolt" x="12" y="103"/><use href="#bolt" x="42" y="100"/>
+    <g transform="translate(31 23) rotate(-4) skewX(-7)">
+     <use href="#grip" x="-7.4"/><use href="#grip" x="7.4"/>
+     <use href="#grip" x="-7.4" y="13.6"/><use href="#grip" x="7.4" y="13.6"/>
+     <use href="#grip" x="-7.4" y="27.2"/><use href="#grip" x="7.4" y="27.2"/>
+     <use href="#grip" x="-7.4" y="40.8"/><use href="#grip" x="7.4" y="40.8"/>
+     <use href="#grip" x="-7.4" y="54.4"/><use href="#grip" x="7.4" y="54.4"/>
+     <use href="#grip" x="-7.4" y="68"/><use href="#grip" x="7.4" y="68"/>
+    </g>
+    <path class="insert" d="M19 102.6 35 101" stroke="#404956" stroke-width="2.3" stroke-linecap="round"/>
+   </g>
+  </svg>
+ </button>
+</div>

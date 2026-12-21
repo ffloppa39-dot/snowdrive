@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="description" content="Snowdrive · Перевал Луна — зимний альпийский заезд на Ferrari 812 Superfast с 16-bit HDR светом, AgX, SSR-отражениями и живой физикой снега.">
+<title>Snowdrive · Перевал Луна (HDR Edition)</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 40'%3E%3Cpath fill='%23142036' d='M0 36 23 3l7 10-5 7-2-4L10 36zm16 0 21-30 19 30H44L36 21l-5 7h7l5 8z'/%3E%3Cpath fill='%23fa461c' d='m30 2 7 0-6 8-4-5z'/%3E%3C/svg%3E">
+<style>
+:root{--ink:#142036;--heat:#fa461c;--pad:clamp(20px,3.4vw,64px);color:var(--ink);font-family:Arial,Helvetica,sans-serif}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+body{height:100dvh;margin:0;background:#0b1322;overflow:hidden}
+canvas,#shade{position:fixed;inset:0;width:100%;height:100%;display:block}
+#shade{background:radial-gradient(ellipse at 50% 46%,transparent 49%,#16264216 100%);pointer-events:none}
+header,nav,footer,#meter,#pedals{position:fixed;display:flex;align-items:center}
+header{top:var(--pad);left:var(--pad);gap:12px}
+#mount{width:50px;height:40px}
+h1{margin:0;font-size:23px;font-weight:1000;font-style:italic;letter-spacing:-1px;line-height:1}
+small{display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:2px;margin-top:6px}
+nav{top:var(--pad);right:var(--pad);gap:9px}
+button{border:1px solid #fff9;color:inherit;background:#edf4ffad;font:inherit;font-weight:700;cursor:pointer;display:grid;place-items:center;transition:background .12s}
+nav button{border-radius:100%;width:42px;height:42px}
+button:hover{background:#fff9}
+button svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+button:active,button.on,kbd.on{background:var(--ink);color:white}
+footer{left:var(--pad);bottom:var(--pad);font-size:13px;font-weight:600;gap:19px}
+footer div{display:flex;align-items:center;gap:4px}
+kbd{border:1px solid #33466175;background:#ecf4ff4d;border-bottom-width:2px;font:700 13px Arial;border-radius:6px;min-width:29px;height:29px;display:grid;place-items:center;padding:0 7px}
+kbd:last-of-type{margin-right:4px}
+#meter{right:var(--pad);bottom:var(--pad);flex-direction:column;align-items:flex-end;pointer-events:none}
+#dash{display:flex;align-items:center;gap:12px;font-weight:900;transform:skew(-10deg)}
+#speed{font-size:clamp(70px,6.6vw,104px);line-height:.88;letter-spacing:-.065em;font-variant-numeric:tabular-nums}
+#unit{font-size:12px;font-weight:800;letter-spacing:.5px;text-align:center}
+#gear{display:block;background:var(--ink);color:#f2f6ff;font-size:25px;border-radius:4px;margin:0 auto 5px;padding:2px 9px;width:40px}
+#rpm{width:204px;height:7px;margin-top:11px;background:#2a3a552e;transform:skew(-19deg);mask:repeating-linear-gradient(90deg,black 0 8px,transparent 8px 10px);-webkit-mask:repeating-linear-gradient(90deg,black 0 8px,transparent 8px 10px)}
+#rpm b{display:block;width:100%;height:100%;background:linear-gradient(90deg,var(--ink) 0 77%,var(--heat) 77%);clip-path:inset(0 92% 0 0)}
+#slide{font-size:14px;font-weight:bold;letter-spacing:1.5px;margin-bottom:9px;transition:opacity .15s;opacity:0;text-transform:uppercase}
+#slide:before{content:"";background:var(--heat);display:inline-block;width:19px;transform:skew(-19deg);height:10px;margin-right:8px}
+#pedals{pointer-events:none;display:none;bottom:20px;left:16px;right:16px;gap:8px;justify-content:space-between}
+#pedals div{display:flex;gap:7px;align-items:flex-end}
+#pedals button{pointer-events:auto;border-radius:18px;height:60px;min-width:54px;font-size:22px}
+#pedals .label{font-size:13px;padding:0 12px}
+#overlay{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;background:#d6e5f9a3;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#overlay[hidden],#overlay [hidden]{display:none}
+#title{font-size:26px;font-weight:900;font-style:italic;max-width:84vw}
+#tour{width:min(480px,94vw);display:grid;gap:17px;padding:20px;border-radius:24px;background:#eff5fdc9;border:1px solid #fffc;box-shadow:0 12px 40px #19335218;text-align:left}
+#where{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;letter-spacing:1.35px;text-transform:uppercase}
+#height{letter-spacing:.3px;color:#bf3915}
+#spots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#spots button{justify-items:start;gap:5px;border-radius:12px;background:#fff9;padding:12px 11px;font-size:14px}
+#spots span{font:700 10px ui-monospace,monospace;letter-spacing:.5px;color:#56637b}
+#spots button:is(:hover,:focus-visible){background:#fff;color:#cf3b13}
+#choices{display:flex;justify-content:space-between;gap:6px}
+#fresh,#tape{display:flex;gap:9px;justify-content:center;align-items:center;padding:7px 10px;border-radius:12px;font-size:13px;background:#dce7f5;min-height:39px}
+#fresh[disabled]{opacity:.55;cursor:default}
+#fresh:enabled:hover,#tape:hover{background:#fff}
+#fresh svg{width:16px;height:16px}#tape kbd{margin:0;opacity:.65;min-width:21px;height:21px;padding:0;font-size:10px}
+#tapeState{color:#fff;background:#627086;border-radius:7px;min-width:44px;font-size:11px;line-height:25px}
+#tape[aria-pressed=true] #tapeState{background:#cf3a12}
+#resume{background:var(--ink);color:white;padding:14px 29px;border:0;border-radius:14px;width:100%}
+#resume:hover{background:#213657}
+#credits{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));left:5%;width:90%;font:10px/1.25 Arial,sans-serif}
+@media(pointer:coarse),(max-width:420px){#tape kbd{display:none}}
+@media(max-width:460px){#tour{padding:13px;gap:14px}#spots{grid-template-columns:1fr 1fr}#spots button{font-size:13px;padding:11px}#fresh,#tape{font-size:12px;padding:6px;gap:5px}#where{font-size:10px;letter-spacing:.4px}}
+@media(max-height:500px){#tour{padding:11px 14px;gap:8px;border-radius:15px}#title{font-size:20px}#overlay{gap:6px;padding-bottom:15px}#spots button{font-size:13px;padding:7px 9px;gap:2px}#resume{padding:10px}#credits{bottom:4px;font-size:9px}#fresh,#tape{min-height:33px;padding:3px 9px}}
+@media(max-height:330px){#credits,#where{display:none}}
+@media(max-width:880px){footer{gap:10px;font-size:12px}kbd{font-size:11px;min-width:23px;height:25px;padding:0 5px}#rpm{width:160px}}
+@media(pointer:coarse),(max-width:690px){#pedals{display:flex}footer{display:none}#meter{bottom:120px;right:20px}#speed{font-size:54px}#unit{font-size:9px}#gear{width:28px;font-size:18px;padding:1px}#rpm{width:115px;height:5px;margin-top:6px}#slide{font-size:11px}}
+@media(max-width:600px),(max-height:500px){:root{--pad:14px}#mount{width:29px}header{gap:5px}h1{font-size:15px}small{font-size:7px;letter-spacing:1px;margin-top:4px}nav{gap:5px}nav button{width:34px;height:34px}button svg{width:17px;height:17px}}
+@media(max-height:500px){#pedals{bottom:10px}#pedals button[data-key=hand]{height:54px}#meter{bottom:105px}#speed{font-size:42px}#rpm{height:4px;width:95px}}
+@media(max-width:370px){#pedals button{min-width:44px}#pedals .label{padding:0 7px}#mount{display:none}}
+body.driver header,body.driver footer,body.driver #meter{color:#f5f8ff;text-shadow:0 1px 6px #071125c0}
+body.driver #mount path:first-child{fill:currentColor}body.driver kbd{background:#0c101a80;border-color:#ffffff80}
+body.driver #rpm{background:#f1f3ff3b}body.driver #needle{background:linear-gradient(90deg,#f3f6ff 0 77%,var(--heat) 77%)}
+body.driver #gear{background:#e2e8f4;color:#141d2b;text-shadow:none}
+body.driver #dash{gap:8px}body.driver #speed{font-size:clamp(44px,4.7vw,73px)}
+body.driver #rpm{width:137px}
+body.driver #pedals button:not(.pedal):not(.on){background:#edf4ffcf}
+body.driver footer{display:none}body.driver nav button{background:#f4f7ffe0}
+@media(max-width:1020px){#driverseat{display:none}}
+@media(max-height:500px),(max-width:690px){.driver #meter{background:#0e14249e;border-radius:8px;padding:7px}.driver #meter #speed{font-size:33px}.driver #meter #rpm{width:82px}}
+@media(max-width:690px) and (orientation:portrait){.driver #meter{bottom:auto;top:66px;right:14px;background:#101a2c80}.driver #slide{position:absolute;right:100%;margin-right:10px;white-space:nowrap}}
+nav #wipe[aria-pressed=true],nav #seat[aria-pressed=true]{color:white;background:var(--ink);border-color:#fff8}
+@media(max-width:348px){nav{gap:4px}nav button{width:31px;height:31px}h1{font-size:14px}header small{letter-spacing:.4px}}
+#wipe{padding:0;transition:none}#wipe svg{width:57%;height:57%;overflow:visible}
+#wipe path+path{transform-origin:11px 18px;transition:transform .21s}
+#wipe[aria-pressed=true] path+path{transform:rotate(-46deg);stroke:#ffc254}
+@media(max-width:1140px){#wiperHint,#tourHint{display:none}}
+@media(max-width:403px){#mount{display:none}}
+@media(max-width:349px){header div{display:none}#mount{display:block;width:34px;height:31px}}
+@supports(padding-top:env(safe-area-inset-top)){
+ header,nav{top:max(var(--pad),calc(env(safe-area-inset-top) + 5px))}
+ header{left:max(var(--pad),calc(env(safe-area-inset-left) + 5px))}
+ nav{right:max(var(--pad),calc(env(safe-area-inset-right) + 5px))}
+ #pedals{bottom:max(20px,calc(env(safe-area-inset-bottom) + 6px));left:max(16px,calc(env(safe-area-inset-left) + 6px));right:max(16px,calc(env(safe-area-inset-right) + 6px))}
+ @media(pointer:coarse),(max-width:690px){
+  #meter{right:max(20px,calc(env(safe-area-inset-right) + 6px));bottom:max(120px,calc(env(safe-area-inset-bottom) + 106px))}
+ }
+ @media(max-height:500px){
+  #pedals{bottom:max(10px,calc(env(safe-area-inset-bottom) + 5px))}
+  #meter{bottom:max(105px,calc(env(safe-area-inset-bottom) + 100px))}
+ }
+ @media(max-width:690px) and (orientation:portrait){
+  .driver #meter{top:max(66px,calc(env(safe-area-inset-top) + 57px))}
+ }
+}
+header{color:#fff;text-shadow:0 1px 5px #102039,0 1px 12px #10203a80}
+header #mount path:first-child{fill:currentColor}
+header #mount{filter:drop-shadow(0 1px 3px #10172c9c)}
+header,footer{transition:opacity .28s;pointer-events:none}
+body.moving header,body.moving footer{opacity:0}
+#shade{background:radial-gradient(ellipse at 50% 44%,transparent 39%,#11214922 100%),linear-gradient(#101b352b,transparent 21%)}
+GRID_STYLES
+</style>
+<body class="menu">
+<canvas id="screen" aria-label="Зимняя горная дорога"></canvas><div id="shade"></div>
+<div id="instruments" inert>
+<header>
+<svg id="mount" viewBox="0 0 56 40"><path fill="#142036" d="M0 36 23 3l7 10-5 7-2-4L10 36zm16 0 21-30 19 30H44L36 21l-5 7h7l5 8z"/><path fill="#fa461c" d="m30 2 7 0-6 8-4-5z"/></svg>
+<div><h1>SNOWDRIVE</h1><small>Перевал Луна · HDR</small></div>
+</header>
+<nav>
+<button id="sound" title="Звук (M)" aria-label="Звук" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="soundPath" d="m16 10 5 5m0-5-5 5"/></svg></button>
+<button id="seat" title="Вид из салона (V)" aria-label="Вид из салона" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M3 10c4-1.4 14-1.4 18 0m-18 1c4.5.9 7.4 4.3 7.7 10m10.3-10c-4.5.9-7.4 4.3-7.7 10"/><circle cx="12" cy="12.25" r="1.3"/></svg></button>
+<button id="wipe" title="Дворники (X)" aria-label="Дворники" aria-pressed="false" aria-keyshortcuts="X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.1 18.5 2 8a18.7 18.7 0 0 1 20 0l-5.1 10.5a12.7 12.7 0 0 0-9.8 0Z"/><path d="M11 18l6-7m-3 2 5-5" stroke-width="2.15"/></svg></button>
+<button id="beam" title="Ближний свет · Переключить фары (H)" aria-label="Дальний свет" aria-pressed="false" aria-keyshortcuts="H"><svg viewBox="0 0 26 24" aria-hidden="true"><path d="M14 4C28 4 28 20 14 20Q10 12 14 4Z"/><path class="dipped" d="m9 5-7 3m7 1-7 3m7 1-7 3m7 1-7 3"/><path class="full" d="M9 5H1m8 4.6H1m8 4.8H1M9 19H1"/></svg></button>
+<button id="cam" title="Сменить камеру (C) · Вид из салона (V)" aria-label="Сменить камеру"><svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+<button id="restart" title="Вернуться на старт (R)" aria-label="Вернуться на старт"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button>
+<button id="pause" title="Пауза и выбор участка (P / Esc)" aria-label="Пауза и выбор участка" aria-keyshortcuts="P Escape" aria-controls="tour"><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></svg></button>
+<span id="beamState" role="status"></span>
+</nav>
+<footer>
+<div><kbd data-key="gas">W</kbd>Газ</div>
+<div><kbd data-key="stop">S</kbd>Тормоз / назад</div>
+<div id="keysTurn"><kbd data-key="left">A</kbd><kbd data-key="right">D</kbd>Руль</div>
+<div><kbd data-key="hand">Пробел</kbd>Ручник</div>
+<div id="driverseat"><kbd>V</kbd>Салон</div>
+<div id="beamHint"><kbd>H</kbd>Фары</div>
+<div id="wiperHint"><kbd>X</kbd>Дворники</div>
+<div id="tourHint"><kbd>P</kbd>Участки</div>
+</footer>
+<div id="meter">
+<div id="slide">Занос <span id="angle">0°</span></div>
+<div id="dash"><span id="speed">0</span><div id="unit"><span id="gear">N</span>КМ/Ч</div></div>
+<div id="rpm"><b id="needle"></b></div></div>
+<div id="pedals">
+<div id="arrows"><button data-key="left" aria-label="Влево">❮</button><button data-key="right" aria-label="Вправо">❯</button></div>
+<button class="label" data-key="hand">Ручник</button>
+PEDALS_HTML
+</div>
+HANDWHEEL_HTML
+</div>
+GRID_HTML
+<div id="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="title"><div id="title">Пауза</div>
+<div id="tour" hidden>
+  <div id="where">Начать с участка <span id="height"></span></div>
+  <div id="spots">
+    <button data-station="0" title="Большой сугроб справа. Для нового заезда с целым сугробом выбери «Свежий снег»">Сугроб</button>
+    <button data-station="514">Подъёмник</button>
+    <button data-station="1487">Перевал</button>
+    <button data-station="1736">Обрыв</button>
+    <button data-station="4481">Шале</button>
+    <button data-station="6656">Виадук</button>
+  </div>
+  <div id="choices">
+    <button id="tape" aria-pressed="true" aria-keyshortcuts="T">Эффект VHS <kbd>T</kbd><span id="tapeState">Вкл</span></button>
+    <button id="fresh" title="Вернуться на старт, восстановить сугробы и убрать следы">
+     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>Свежий снег</button>
+  </div>
+  <div id="pauseTools">
+   <button id="configure"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h5m5 0h10M2 17h11m5 0h4"/><circle cx="9.5" cy="6" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Настройки заезда</button>
+   <button id="fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="screenIcon" d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg><span id="screenLabel">На весь экран</span></button>
+   <div id="screenNotice" role="status" hidden>Полный экран недоступен в этом окне. Открой игру в отдельной вкладке браузера.</div>
+  </div>
+  <button id="resume">Продолжить</button>
+</div>
+<div id="credits" hidden>Панорама Вале · Copernicus DEM GLO-30 · © DLR e.V. 2010–2014 · © Airbus Defence and Space GmbH 2014–2018 · EU / ESA</div></div>
+<!-- Distant Valais panorama produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. -->
+<!-- THREE_LICENSE -->
+<script type="module" src="./assets/app.js"></script>
+</html>

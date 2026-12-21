@@ -1,0 +1,17 @@
+{
+  "name": "snowdrive",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Snowdrive · Перевал Луна — 16-bit HDR + SSR + GTAO + Volumetric WebGL2 Alpine Driving Simulator",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "serve": "npx --yes serve dist -l 4173"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

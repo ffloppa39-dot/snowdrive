@@ -1,0 +1,214 @@
+const assert=require('node:assert/strict')
+const http=require('node:http')
+const fs=require('node:fs')
+const path=require('node:path')
+const {chromium}=require('../../work/qa/node_modules/playwright-core')
+
+const root=path.resolve(__dirname,'..')
+const dist=path.join(root,'dist')
+const outDir=path.join(root,'qa-out')
+fs.mkdirSync(outDir,{recursive:true})
+
+const mime={
+ '.html':'text/html; charset=utf-8',
+ '.js':'text/javascript; charset=utf-8',
+ '.css':'text/css; charset=utf-8',
+ '.jpg':'image/jpeg',
+ '.png':'image/png',
+ '.webp':'image/webp',
+ '.gz':'application/octet-stream'
+}
+
+function startServer(){
+ return new Promise(resolve=>{
+  const server=http.createServer((req,res)=>{
+   const clean=decodeURIComponent(req.url.split('?')[0])
+   if(!clean.startsWith('/snowdrive/')){res.writeHead(404);res.end();return}
+   const rel=clean.slice('/snowdrive/'.length)||'index.html'
+   const file=path.join(dist,rel)
+   if(!file.startsWith(dist)||!fs.existsSync(file)||fs.statSync(file).isDirectory()){
+    res.writeHead(404);res.end();return
+   }
+   const stat=fs.statSync(file)
+   res.writeHead(200,{
+    'Content-Type':mime[path.extname(file)]||'application/octet-stream',
+    'Content-Length':stat.size,
+    'Cache-Control':'no-cache'
+   })
+   fs.createReadStream(file).pipe(res)
+  })
+  server.listen(0,'127.0.0.1',()=>resolve({server,port:server.address().port}))
+ })
+}
+
+const chromePath=process.env.CHROME||process.env.HOME+'/Library/Caches/ms-playwright/chromium-1223/chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
+
+async function verifyDesktop(baseUrl){
+ const browser=await chromium.launch({executablePath:chromePath,args:['--enable-gpu','--use-angle=metal']})
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:2})
+  const errors=[],warnings=[]
+  page.on('pageerror',e=>{console.error('PAGEERROR:',e.message);errors.push('PAGEERROR: '+e.message)})
+  page.on('console',m=>{
+   const txt=m.text()
+   console.log('BROWSER:',m.type(),txt.slice(0,300))
+   if(m.type()==='error')errors.push('CONSOLE_ERR: '+txt.slice(0,600))
+   else if(m.type()==='warning'&&/THREE\.WebGLProgram|GL_INVALID|Shader/i.test(txt))warnings.push(txt.slice(0,600))
+  })
+  page.on('requestfailed',r=>console.error('REQ_FAIL:',r.url(),r.failure()?.errorText))
+  page.on('response',r=>{if(r.status()>=400){console.error('HTTP_ERR:',r.status(),r.url());errors.push(`HTTP ${r.status()} ${r.url()}`)}})
+
+  await page.addInitScript(()=>{
+   if(location.hash!=='#inspect')return
+   const queue=new Map(),paint=requestAnimationFrame.bind(window)
+   let seq=0,frame=0
+   window.requestAnimationFrame=f=>{queue.set(++seq,f);return seq}
+   window.cancelAnimationFrame=id=>queue.delete(id)
+   window.present=async(n=1)=>{
+    await new Promise(ok=>paint(()=>paint(ok)))
+    while(n--){
+     const callbacks=[...queue.values()];queue.clear()
+     const t=1000+1000*frame++/60
+     for(const f of callbacks)f(t)
+    }
+    await new Promise(ok=>paint(()=>paint(ok)))
+    return testDrive.read()
+   }
+  })
+
+  await page.goto(baseUrl+'#inspect')
+  await page.waitForFunction(()=>document.body.dataset.ready==='1'||!document.querySelector('#startError').hidden,null,{timeout:35000,polling:50})
+  assert.equal(await page.locator('#startError').isHidden(),true,'Start error shown: '+errors.join('; '))
+  assert.deepEqual(errors,[],'Boot errors: '+errors.join('; '))
+  assert.deepEqual(warnings,[],'Shader warnings: '+warnings.join('; '))
+
+  // 1. Default Desktop Preset = Cinema (level 4, HD car > 950k tris, HDR HalfFloat, SSR=1, GTAO=1)
+  const menuState=await page.evaluate(()=>testDrive.read())
+  console.log('Desktop Cinema state:',{
+   preset:menuState.controls.preset,
+   level:menuState.render.level,
+   hdr:menuState.render.hdr,
+   ssr:menuState.render.ssr,
+   gtao:menuState.render.gtao,
+   sensor:menuState.render.sensor,
+   triangles:Math.round(menuState.model.triangles),
+   hd:menuState.model.hd,
+   probeFrames:menuState.render.probe
+  })
+  assert.equal(menuState.controls.preset,'cinema')
+  assert.equal(menuState.render.level,4)
+  assert.equal(menuState.render.hdr,true)
+  assert.equal(menuState.render.ssr,1)
+  assert.equal(menuState.render.gtao,1)
+  assert.equal(menuState.model.hd,true)
+  assert(menuState.model.triangles>950000,`Expected >950k HD triangles, got ${menuState.model.triangles}`)
+  await page.screenshot({path:path.join(outDir,'01-cinema-day-menu.jpg'),quality:93})
+
+  // Launch race in Day Cinema HDR
+  await page.click('#launch')
+  await page.evaluate(()=>present(4))
+
+  // Inspect 3/4 front-side glossy reflection angle in Day HDR
+  await page.evaluate(()=>{testDrive.look(2.25,0.06,0.88)})
+  await page.evaluate(()=>present(3))
+  await page.screenshot({path:path.join(outDir,'02-cinema-day-reflections.jpg'),quality:93})
+
+  // Reset camera & launch with full throttle long slide in Day HDR!
+  await page.evaluate(()=>{testDrive.relocate(0)})
+  await page.keyboard.down('KeyW')
+  const slideState=await page.evaluate(()=>present(145))
+  await page.keyboard.up('KeyW')
+  console.log('Day slide check:',{speedKmh:+(slideState.speed*3.6).toFixed(1),slipDeg:+(slideState.slip*180/Math.PI).toFixed(1),snowParticles:slideState.snow.peak})
+  assert(slideState.speed>8,'Car accelerated in slide')
+  await page.screenshot({path:path.join(outDir,'03-cinema-day-slide.jpg'),quality:93})
+
+  // Braking check (ruby HDR tail-lamps + packed snow SSR)
+  await page.keyboard.down('KeyS')
+  const brakeState=await page.evaluate(()=>present(18))
+  await page.keyboard.up('KeyS')
+  assert(brakeState.model.brakeLight>10,'HDR brake light active')
+
+  // Cabin view (V) + Wipers (X) + Live HDR Mirrors in Day
+  await page.keyboard.press('KeyV')
+  await page.keyboard.press('KeyX')
+  const cabinState=await page.evaluate(()=>present(16))
+  assert.equal(cabinState.mode,3)
+  assert(cabinState.model.mirrorFrames.some(c=>c>0),'HDR mirrors updated')
+  await page.screenshot({path:path.join(outDir,'04-cinema-day-cabin.jpg'),quality:93})
+  await page.keyboard.press('KeyX')
+  await page.keyboard.press('KeyV')
+
+  // Switch to Night + Chalet Village Garlands (station 4481 -> 4520) + High Beam Volumetric Cones (H)
+  await page.keyboard.press('KeyP')
+  await page.click('#configure')
+  await page.click('[data-lighting=night]')
+  await page.click('#launch')
+  await page.evaluate(()=>{testDrive.relocate(4510)})
+  await page.keyboard.press('KeyH') // High beam!
+  await page.evaluate(()=>present(6))
+  // Wait out beamState toast fade
+  await page.evaluate(()=>Promise.all(document.querySelector('#beamState').getAnimations().map(a=>a.finished)))
+  await page.screenshot({path:path.join(outDir,'05-cinema-night-garlands.jpg'),quality:93})
+
+  // Low/side angle on Night Volumetric Headlight Cones & Clearcoat Garland Reflections
+  await page.evaluate(()=>{testDrive.look(2.32,0.05,0.92)})
+  await page.evaluate(()=>present(4))
+  await page.screenshot({path:path.join(outDir,'06-cinema-night-volumetric.jpg'),quality:93})
+
+  // Real-time FPS benchmark over 90 live frames (unhooked rAF on separate clean load)
+  const livePage=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:2})
+  livePage.on('pageerror',e=>errors.push('LIVE_ERR: '+e.message))
+  await livePage.goto(baseUrl)
+  await livePage.waitForFunction(()=>document.body.dataset.ready==='1',null,{timeout:35000,polling:50})
+  await livePage.click('#launch')
+  await livePage.keyboard.down('KeyW')
+  const fps=await livePage.evaluate(()=>new Promise(resolve=>{
+   let count=0,t0=0
+   function tick(t){
+    if(!t0)t0=t
+    else count++
+    if(t-t0>=1500)resolve(count/((t-t0)/1000))
+    else requestAnimationFrame(tick)
+   }
+   requestAnimationFrame(tick)
+  }))
+  await livePage.keyboard.up('KeyW')
+  console.log(`Live Cinema HDR FPS (1280x720 @2x Retina): ${fps.toFixed(1)} FPS`)
+  assert.deepEqual(errors,[],'Runtime errors: '+errors.join('; '))
+  assert.deepEqual(warnings,[],'Runtime shader warnings: '+warnings.join('; '))
+ }finally{
+  await browser.close()
+ }
+}
+
+async function verifyMobileTouch(baseUrl){
+ const browser=await chromium.launch({executablePath:chromePath,args:['--enable-gpu','--use-angle=metal']})
+ try{
+  const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:844,height:390},deviceScaleFactor:2})
+  const errors=[]
+  page.on('pageerror',e=>errors.push('TOUCH_ERR: '+e.message))
+  await page.goto(baseUrl+'#inspect')
+  await page.waitForFunction(()=>document.body.dataset.ready==='1'||!document.querySelector('#startError').hidden,null,{timeout:35000,polling:50})
+  assert.equal(await page.locator('#startError').isHidden(),true,'Mobile error: '+errors.join('; '))
+  const state=await page.evaluate(()=>testDrive.read())
+  console.log('Mobile Touch state:',{preset:state.controls.preset,hd:state.model.hd,triangles:Math.round(state.model.triangles),hdr:state.render.hdr})
+  assert.equal(state.controls.preset,'medium')
+  assert.equal(state.model.hd,false,'Mobile touch uses fast 462k GLB by default')
+  assert.deepEqual(errors,[])
+ }finally{
+  await browser.close()
+ }
+}
+
+;(async()=>{
+ const {server,port}=await startServer()
+ const baseUrl=`http://127.0.0.1:${port}/snowdrive/`
+ console.log('Serving dist at',baseUrl)
+ try{
+  await verifyDesktop(baseUrl)
+  await verifyMobileTouch(baseUrl)
+  console.log('ALL VERIFICATION CHECKS PASSED!')
+ }finally{
+  server.close()
+ }
+})()

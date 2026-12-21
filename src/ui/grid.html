@@ -1,0 +1,57 @@
+<section id="grid" aria-label="Настройки заезда" aria-modal="true" role="dialog">
+ <div class="mast">
+  <div class="courseName">
+   <svg class="emblem" viewBox="0 0 56 40" aria-hidden="true"><path fill="currentColor" d="M0 36 23 3l7 10-5 7-2-4L10 36zm16 0 21-30 19 30H44L36 21l-5 7h7l5 8z"/><path fill="#ff532b" d="m30 2 7 0-6 8-4-5z"/></svg>
+   Перевал Луна
+   <span id="engineTag" class="engineBadge">HDR16 · AgX · SSR</span>
+  </div>
+  <div class="region"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="#ef3824" d="M0 0H20V20H0z"/><path fill="#fff" d="M8 3H12V8H17V12H12V17H8V12H3V8H8Z"/></svg>Вале, Швейцария</div>
+ </div>
+ <div id="setup">
+  <svg id="wordmark" role="img" aria-label="Snowdrive" viewBox="0 0 533 68" fill="currentColor" fill-rule="evenodd">
+   <g transform="translate(15 2) skewX(-13)">
+    <path d="M54 0H12L1 11V31L9 38H36V49H0V64H42L53 53V31L45 24H18V15H54Z"/>
+    <path d="M59 64V0H77L98 35V0H115V64H97L76 29V64Z"/>
+    <path d="M132 0H166L176 10V53L165 64H131L121 54V11ZM139 15V49H158V15Z"/>
+    <path d="M179 0H197L202 40L213 0H230L236 40L246 0H264L244 64H225L219 28L209 64H189Z"/>
+    <path d="M268 0H311L323 12V51L310 64H268ZM286 15V49H301L305 45V19L301 15Z"/>
+    <path d="M329 0H373L384 11V31L373 42L387 64H366L354 44H347V64H329ZM347 15V30H366V15Z"/>
+    <path d="M391 0H409V64H391Z"/>
+    <path d="M413 0H431L441 42L452 0H470L451 64H431Z"/>
+    <path d="M474 0H517V15H491V24H514V39H491V49H517V64H474Z"/>
+   </g>
+  </svg>
+  <div id="setupTitle" hidden>Настройки</div>
+  <div class="option">
+   <div class="optionTitle" id="graphicsLabel">Графика</div>
+   <div class="faces presets" role="group" aria-labelledby="graphicsLabel" aria-describedby="graphicsHint">
+    <button data-preset="low">Low</button><button data-preset="medium">Medium</button><button data-preset="extra">Extra</button><button data-preset="ultra">Ultra</button><button data-preset="cinema">Cinema</button>
+   </div>
+   <div class="hint" id="graphicsHint" aria-live="polite"></div>
+  </div>
+  <div class="option time">
+   <div class="optionTitle" id="lightLabel">Время суток</div>
+   <div class="faces steering" role="group" aria-labelledby="lightLabel">
+    <button data-lighting="day"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.3"/><path d="M12 1.5v2.7m0 15.6v2.7M1.5 12h2.7m15.6 0h2.7M4.6 4.6l1.9 1.9m11 11 1.9 1.9m0-14.8-1.9 1.9m-11 11-1.9 1.9"/></svg>День</button>
+    <button data-lighting="night"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 14A9.2 9.2 0 0 1 10 3.1 9.1 9.1 0 1 0 20.9 14Z"/><path d="M17.6 2v6M14.6 5h6M13 8.8v2.4M11.8 10h2.4" stroke-width="1.5"/></svg>Ночь</button>
+   </div>
+  </div>
+  <div class="option">
+   <div class="optionTitle" id="steeringLabel">Управление</div>
+   <div class="faces steering" role="group" aria-labelledby="steeringLabel" aria-describedby="steeringHint">
+    <button data-steering="arrows"><svg viewBox="0 0 30 22" aria-hidden="true"><path d="M9 5 3 11l6 6M21 5l6 6-6 6" stroke-width="2.5"/></svg>Стрелки</button>
+    <button data-steering="wheel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2.4 10Q12 8 21.6 10M2.5 12Q10 12 10 21.7M21.5 12Q14 12 14 21.7"/><circle cx="12" cy="12.8" r=".8"/></svg>Руль</button>
+   </div>
+   <div class="hint" id="steeringHint"></div>
+  </div>
+  <button id="launch" disabled><span id="launchText">Загрузка перевала…</span>
+   <svg viewBox="0 0 40 22" aria-hidden="true"><path d="M1 11H37M27 1L37 11 27 21" stroke-width="2.7"/></svg>
+  </button>
+  <div id="startError" role="alert" hidden></div>
+ </div>
+ <div class="itinerary" aria-label="Данные маршрута">
+  <svg id="mapLine" viewBox="-1 -2 160 147" fill="none" aria-hidden="true"><path id="trace" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle id="startDot" r="6" fill="#ff5226" stroke="#fff" stroke-width="2"/></svg>
+  <div><span>Длина трассы</span><b id="distance">7,33 км</b></div>
+  <div><span>Старт</span><b id="elevation">2 137 м</b></div>
+ </div>
+</section>

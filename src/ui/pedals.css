@@ -1,0 +1,90 @@
+/* The hit areas stay fixed while the metal faces travel on their hinges. */
+#pedals{
+ --travel:clamp(94px,12.6vh,122px);
+ --brake:clamp(70px,19vw,95px);
+ --accelerator:clamp(53px,14vw,67px);
+ --pads:calc(var(--brake) + var(--accelerator) + 8px);
+ align-items:flex-end;
+}
+#pedals #footwell{width:var(--pads);gap:8px;align-items:flex-end}
+#footwell .pedalPaint{position:absolute;overflow:hidden;pointer-events:none}
+#pedals button.pedal{
+ --pressure:0;--accent:#ff3c12;
+ position:relative;display:block;font-size:0;padding:0;border:0;min-width:0;
+ border-radius:7px;background:transparent;isolation:isolate;
+ -webkit-touch-callout:none;touch-action:none;
+}
+#footwell #brake{height:calc(var(--brake) * 1.02);width:var(--brake)}
+#footwell #gas{height:var(--travel);width:var(--accelerator);--accent:#32e99c}
+#pedals .pedal svg{
+ width:100%;height:100%;display:block;pointer-events:none;overflow:visible;
+ fill:initial;stroke:none;stroke-width:initial;filter:drop-shadow(0 4px 4px #0006);
+ transform-origin:50% 0;
+ transform:perspective(210px) translateY(calc(2px * var(--pressure))) rotateX(calc(-23deg * var(--pressure))) scaleX(calc(1 - .05 * var(--pressure)));
+ transition:transform .095s ease-out,filter .12s;
+}
+#pedals #gas svg{
+ transform-origin:50% 95%;
+ transform:perspective(220px) rotateX(calc(20deg * var(--pressure))) scaleX(calc(1 - .045 * var(--pressure)));
+}
+#pedals .pedal.on svg{
+ filter:drop-shadow(0 1px 2px #030915aa) drop-shadow(0 0 calc(1px + 5px * var(--pressure)) var(--accent)) brightness(.89);
+ transition-duration:.055s;
+}
+#pedals #brake.on .insert{fill:#ff552e}
+#pedals #gas.on .insert{stroke:#24f8a6}
+#pedals .pedal:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#pedals .pedal:after{
+ content:"";position:absolute;right:0;bottom:5%;height:76%;width:3px;
+ background:var(--accent);box-shadow:0 0 5px var(--accent);border-radius:2px;
+ transform-origin:bottom;transform:scaleY(var(--pressure));transition:transform .065s;
+ pointer-events:none;
+}
+#pedals #brake:after{right:auto;left:0;height:64%}
+body.night #pedals .pedal:not(.on) svg{filter:drop-shadow(0 3px 4px #020915cc) brightness(.9)}
+@media(pointer:coarse),(max-width:690px){
+ #meter{bottom:max(clamp(131px,16.7vh,154px),calc(env(safe-area-inset-bottom) + 133px))}
+ body.wheel #pedals button[data-key=hand]{width:var(--pads)}
+ body.wheel:not(.driver) #meter{bottom:max(clamp(185px,22vh,212px),calc(env(safe-area-inset-bottom) + 175px))}
+}
+@media(max-width:405px){
+ #pedals{--brake:68px;--accelerator:52px;gap:5px}
+ #pedals .label{font-size:12px;padding:0 9px}
+}
+@media(max-width:370px){
+ #pedals{--brake:61px;--accelerator:48px;--travel:92px;gap:4px}
+ #pedals .label{font-size:11px;padding:0 5px}
+ #pedals #arrows{gap:5px}
+}
+@media(max-height:519px) and (orientation:landscape){
+ #pedals{--travel:clamp(79px,23.3vh,108px);--brake:clamp(66px,19.5vh,88px);--accelerator:clamp(50px,14.3vh,64px)}
+ #pedals button[data-key=hand]{position:absolute;right:calc(var(--pads) + 12px);bottom:2px}
+ body.wheel #pedals button[data-key=hand]{width:auto}
+ #meter,body.wheel:not(.driver) #meter,body.wheel.driver #meter{bottom:max(clamp(103px,29vh,132px),calc(env(safe-area-inset-bottom) + 101px));top:auto}
+}
+@media(max-width:560px) and (orientation:landscape){
+ #pedals{--brake:65px;--accelerator:50px;--travel:85px}
+}
+@media(max-width:318px) and (orientation:portrait){
+ body:not(.wheel) #pedals [data-key=hand]{position:absolute;bottom:69px;left:0;width:94px;height:41px}
+}
+/* A single row leaves the bumper visible on shorter phones. */
+@media(orientation:portrait) and (min-width:319px) and (max-width:690px) and (max-height:760px){
+ body.wheel #handwheel{width:min(35vw,21vh);bottom:max(10px,env(safe-area-inset-bottom))}
+ body.wheel #pedals{flex-direction:row;justify-content:flex-end}
+ body.wheel #pedals button[data-key=hand]{width:auto;height:54px}
+}
+@media(orientation:portrait) and (max-width:690px){
+ #meter{--below-nav:max(66px,calc(var(--pad) + 55px),calc(env(safe-area-inset-top) + 57px))}
+ body.wheel:not(.driver) #meter{bottom:auto;top:var(--below-nav);right:14px}
+ body.wheel:not(.driver) #slide{position:absolute;right:100%;margin-right:10px;white-space:nowrap}
+ body.wheel:not(.driver) #speed{font-size:38px}
+ body.wheel:not(.driver) #rpm{width:95px}
+ @media(max-height:760px){
+  body:not(.driver) #meter{bottom:auto;top:var(--below-nav);right:14px}
+  body:not(.driver) #slide{position:absolute;right:100%;margin-right:10px;white-space:nowrap}
+  body:not(.driver) #speed{font-size:38px}
+  body:not(.driver) #rpm{width:95px}
+ }
+}
+@media(prefers-reduced-motion:reduce){#pedals .pedal svg,#pedals .pedal:after{transition:none}}

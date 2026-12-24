@@ -1,19 +1,27 @@
 import * as T from 'three'
 import {air,beams,flecks,horizon} from './light.js'
+import {lodgeShading} from './lodge.js'
 export const wood=1,snow=2,rock=3,lit=4,masonry=5,reflector=6,paint=0
 export const frost=0xf3f4fa,iron=0x354054
-export function propMaterial(uniforms){
- return new T.ShaderMaterial({uniforms,side:T.DoubleSide,
+export function propMaterial(uniforms,building=false){
+ return new T.ShaderMaterial({uniforms,side:T.DoubleSide,defines:building?{HOUSE:1}:{},
   vertexShader:`
+   #ifdef HOUSE
+    attribute vec3 local;attribute vec4 room;
+    varying vec3 house;varying vec4 pane;
+   #endif
    attribute vec4 tint;
    varying vec4 v;
    varying vec3 w;
    void main(){
     w=(modelMatrix*vec4(position,1.)).xyz;
     v=tint;
+    #ifdef HOUSE
+     house=local;pane=room;
+    #endif
     gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
    }`,
-  fragmentShader:air+beams+flecks+horizon+`
+  fragmentShader:air+beams+flecks+horizon+(building?lodgeShading:'')+`
    varying vec4 v;
    varying vec3 w;
    void main(){
@@ -22,13 +30,31 @@ export function propMaterial(uniforms){
     float mode=floor(v.a*255.+.5);
     float l=.79+.18*normal.y+.123*dot(normal.xz,vec2(.82,.57));
     vec3 c=v.rgb;
+    #ifdef HOUSE
+     if(mode==7.||mode==8.){
+      vec3 inside=roomLight(toLinear(c),w,normal,mode==7.);
+      gl_FragColor=vec4(mist(inside,w,dist),1.);
+      return;
+     }
+    #endif
     vec2 uv=vec2(w.x*.74+w.z*.86,w.y);
     if(mode==1.){
      vec3 n=micro(uv*vec2(.24,1.6));
      c*=1.+n.g*.37+n.b*.14+n.r*.36;
      c+=vec3(.026,.040,.067);
+     #ifdef HOUSE
+      float plank=house.x+.81*house.z;
+      float grain=house.y+.006*sin(plank*3.+n.b)+.007*n.g;
+      float knots=micro(vec2(plank*.17,grain*3.7)).g;
+      float growth=sin(183.*grain+4.*n.g+5.*knots);
+      c*=.87+.29*knots+.103*growth*(1.-smoothstep(.012,.042,fwidth(grain)));
+     #endif
     }else if(mode==2.){
-     c=vec3(1.);
+     #ifdef HOUSE
+      c=mix(c,vec3(1.),.32)*(.96+.134*micro(uv*.43).g);
+     #else
+      c=vec3(1.);
+     #endif
     }else if(mode==3.){
      vec2 cell=uv*vec2(2.75,4.4);
      cell.x+=floor(cell.y)*.43;
@@ -49,15 +75,22 @@ export function propMaterial(uniforms){
     vec3 beam=lamps(w);
     if(night>.5){
      // True HDR emissive chalet windows & retro-reflective alpine road chevrons
-     if(mode==4.)lin*=vec3(3.4,2.4,1.45);
-     else if(mode==6.)lin*=vec3(.08,.10,.15)+5.8*beam;
-     else lin=lin*(toLinear(vec3(l))*vec3(.038,.075,.168)+reflectedGold(w)*1.65)+beam*(.04+.96*lin);
+     if(mode==4.)lin*=vec3(1.9,1.53,1.2);
+     else if(mode==6.)lin*=NIGHT_SNOW*2.+8.6*beam;
+     else lin=lin*(toLinear(vec3(l))*NIGHT_SNOW+reflectedGold(w)*1.65)+beam*(.025+.975*lin);
     }else if(mode==4.)lin*=1.85;
     else if(mode==6.)lin*=1.18+2.4*beam;
     else{
      float sunHit=max(0.,dot(normal,SUN_DIR));
      lin=lin*(toLinear(vec3(l))*vec3(.78,.88,1.02)+vec3(.42,.26,.11)*sunHit)+beam*(.12+.92*lin);
     }
+    #ifdef HOUSE
+     if(mode!=4.){
+      vec3 fill=houseLight(house,normal);
+      if(night>.5)lin+=toLinear(c)*fill;
+      else lin*=fill;
+     }
+    #endif
     lin=mist(lin,w,dist);
     if(dist>visibility*.60)lin=mix(lin,sunset((w-cameraPosition)/dist),smoothstep(visibility*.60,visibility,dist));
     gl_FragColor=vec4(lin,1.);

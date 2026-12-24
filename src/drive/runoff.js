@@ -43,7 +43,7 @@ export function runoff(body,layer,grain,night){
     float light=.84+.21*small.g+.077*fine.b+.09*(layer.b-.5);
     float water=layer.g*(.078+.141*smoothstep(.29,.47,texture2D(grain,q*vec2(1.18,.12)).g-.29));
     vec3 col=pow(max(mix(vec3(.638,.706,.835),vec3(light-.018,light,light+.063),density),vec3(0.)),vec3(2.2));
-    if(night>.5)col*=vec3(.048,.082,.162);
+    if(night>.5)col*=vec3(.025,.031,.039);
     gl_FragColor=vec4(col,max(water,.96*density));
    }`
  }))

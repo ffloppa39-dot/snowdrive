@@ -41,7 +41,7 @@
  pointer-events:none;
 }
 #pedals #brake:after{right:auto;left:0;height:64%}
-body.night #pedals .pedal:not(.on) svg{filter:drop-shadow(0 3px 4px #020915cc) brightness(.9)}
+body.night #pedals .pedal:not(.on) svg{filter:drop-shadow(0 3px 4px #020915cc) brightness(.72)}
 @media(pointer:coarse),(max-width:690px){
  #meter{bottom:max(clamp(131px,16.7vh,154px),calc(env(safe-area-inset-bottom) + 133px))}
  body.wheel #pedals button[data-key=hand]{width:var(--pads)}

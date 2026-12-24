@@ -9,11 +9,14 @@ import {ceiling,height,pressed,diagonal,dirtyRows,stepH,ds,row,rows,cols,half,ex
 // scattering through carved drift crests, HDR ice micro-glints and fresnel sheen.
 const vertexShader=`
 attribute vec4 drift,route;
+attribute float station;
+varying float along;
 varying vec3 w;
 varying vec4 track;
 varying vec4 surface;
 void main(){
  w=position;
+ along=station*${ds.toFixed(9)};
  w.y+=drift.x*${ceiling.toFixed(2)};
  track=vec4(route.x*32.-16.,route.yzw);
  surface=vec4(drift.y,sqrt(max(.001,1.-dot(drift.yz,drift.yz))),drift.z,drift.w);
@@ -22,9 +25,21 @@ void main(){
 `
 const fragmentShader=hillside+penumbra+`
 
+uniform sampler2D windpack;
+varying float along;
 varying vec3 w;
 varying vec4 track;
 varying vec4 surface;
+
+// On bank walls the overhead map would stretch into vertical streaks.
+// Project onto the two vertical planes too, blending by the surface normal.
+vec3 snowGrain(vec3 w,vec3 weights){
+ vec3 a=texture2D(windpack,w.xz).rgb;
+ if(weights.y>.996)return a-.5;
+ vec3 b=texture2D(windpack,w.zy).rgb;
+ vec3 c=texture2D(windpack,w.xy).rgb;
+ return weights.y*a+weights.x*b+weights.z*c-.5;
+}
 
 float contact(vec3 point){
  vec3 r=point-carPos;
@@ -51,6 +66,40 @@ void main(){
   albedo=mix(albedo,face,cliff);
  }
  float packed=clamp(surface.w*1.6+track.z*.35,0.,1.);
+ // Old, partly filled traffic lines bend with the surveyed road. They
+ // are material wear; the four fresh tyre imprints are drawn separately.
+ float close=1.-smoothstep(24.,86.,dist);
+ float rut=0.;
+ vec3 scurf=vec3(0.);
+ if(close>0.){
+  vec3 wide=micro(w.xz*.039);
+  vec3 weights=n*n;
+  weights*=weights;
+  weights/=dot(weights,vec3(1.));
+  vec3 crust=snowGrain(w*.169+wide*.045,weights);
+  vec3 grain=snowGrain(w*.57,weights);
+  vec2 dragged=vec2(track.x*.268,along*${(Math.round(rows*ds*.033)/(rows*ds)).toFixed(9)});
+  vec3 grooves=texture2D(windpack,dragged+wide.rg*.018).rgb-.5;
+  float lane=track.x+.36*wide.g+.19*wide.r+.09*crust.b+.043*grain.b;
+  float trackOffset=abs(lane)-(.84+.12*wide.b);
+  float width=.21+.071*grooves.r+.078*wide.g;
+  float groove=exp2(-.89*trackOffset*trackOffset/(width*width));
+  float shoulder=smoothstep(1.52,2.83,abs(track.x)+.35*wide.g+.22*crust.b);
+  float marks=clamp(.79+.83*wide.g+.58*grooves.b+.36*grain.b,.07,1.);
+  rut=groove*marks*close;
+  packed=max(packed,rut);
+  scurf=crust+.74*grain;
+  scurf.z+=.39*grooves.b*(1.-shoulder)+.33*wide.g;
+  float relief=mix(.34,.72,shoulder)*(1.-.33*packed);
+  float dust=1.+scurf.z*relief;
+  float iceBand=1.-smoothstep(1.12,1.91,abs(lane)+.27*crust.b);
+  vec3 oldSnow=vec3(.93,.951,.971)-vec3(.144,.137,.128)*iceBand;
+  oldSnow*=1.-rut*.56+.14*grooves.b*iceBand;
+  albedo*=mix(vec3(1.),oldSnow*clamp(dust,.54,1.54),close*(1.-cliff));
+  // Perturb only the rendering normal; tyre contact, the bank height
+  // field and the physical edge of the plough remain unchanged.
+  n=normalize(n+vec3(scurf.x,.5*(scurf.y-scurf.x),scurf.y)*close*(.052+.21*shoulder)*(1.-cliff));
+ }
  float fresnel=pow(1.-max(0.,dot(n,eye)),4.2);
 
  if(night>.5){
@@ -60,27 +109,28 @@ void main(){
   float shade=level>2.5?penumbra(w):0.;
   float direct=max(0.,dot(n,L))*(1.-shade);
   float fill=clamp(.64+.36*n.y,.23,1.)*(1.-track.z*.27-surface.w*.33);
-  vec3 irrad=vec3(.022,.045,.098)*fill+vec3(.048,.088,.155)*direct;
+  vec3 irrad=NIGHT_SNOW*fill+vec3(.005,.006,.008)*direct;
   float distanceToCar=length(w-carPos);
   vec3 incident=(carPos+vec3(0.,.67,0.)-w)/max(.01,distanceToCar);
-  float reception=smoothstep(-.21,.16,dot(incident,n));
+  float reception=smoothstep(-.23,.174,dot(incident,n));
   float beamSSS=smoothstep(-.45,.35,dot(incident,n))*(1.-n.y*.55)*length(beam);
-  irrad+=beam*reception*(1.-surface.w*.32)+vec3(.14,.24,.38)*beamSSS*.28+warm*(.71+.29*n.y);
+  irrad+=beam*reception*(1.-surface.w*.32)+vec3(.17,.21,.26)*beamSSS*.21+warm*(.71+.29*n.y);
   float nearby=1.-smoothstep(18.,82.,dist);
   vec3 spec=vec3(0.);
   if(nearby>0.){
    vec3 rough=micro(w.xz*.49);
    float lumps=micro(w.xz*.115).r;
-   irrad*=1.+nearby*(.14*rough.r+.13*lumps);
+   irrad*=1.+nearby*(.39*rough.r+.35*lumps+.14*scurf.z);
    if(level>=2.){
     vec3 normal=normalize(n+vec3(rough.r,0.,rough.b)*.145);
     float gloss=pow(max(0.,dot(normal,normalize(eye+L))),72.);
     float beamGloss=pow(max(0.,dot(normal,normalize(eye+incident))),48.);
     float sparkle=smoothstep(.425,.493,rough.g)+smoothstep(.455,.498,micro(w.xz*1.93).b)*1.6;
-    spec+=nearby*(vec3(.06,.11,.22)*gloss*(1.-shade)+beam*beamGloss*(.24+.45*packed)+sparkle*irrad*1.85);
+    spec+=nearby*(vec3(.002,.003,.004)*gloss*(1.-shade)+beam*beamGloss*(.24+.45*packed)+sparkle*irrad*1.85);
+    spec+=rut*fresnel*beam*(.028+.08*rough.g);
    }
   }
-  vec3 c=albedo*irrad+spec+vec3(.006,.014,.032)*fresnel*(.35+.65*packed)*(1.-cliff);
+  vec3 c=albedo*irrad+spec+NIGHT_SNOW*.14*fresnel*(.35+.65*packed)*(1.-cliff);
   c=mix(c,vec3(.0008,.0016,.0042),contact(w));
   gl_FragColor=vec4(distanceFog(c,w,dist),1.);
   return;
@@ -231,6 +281,10 @@ export function roadway(land,uniforms,add){
  for(let from=0;from<rows;from+=span){
   const count=min(rows-from,span),size=(count+1)*stride
   const pos=new Float32Array(size*3),route=new Uint16Array(size*4)
+  // Include the end station at the seam, interpolating forwards to the
+  // last texel instead of running the entire pass backwards in one row.
+  const chainage=new Uint16Array(size)
+  for(let i=0;i<=count;i++)chainage.fill(from+i,i*stride,(i+1)*stride)
   const drift=new T.BufferAttribute(new Int16Array(size*4),4,true).setUsage(T.DynamicDrawUsage)
   const chunk={from,count,pos,route,drift,marks:new Uint8Array(count+1)}
   chunks.push(chunk)
@@ -238,6 +292,7 @@ export function roadway(land,uniforms,add){
   const g=new T.BufferGeometry()
   chunk.g=g
   g.setAttribute('position',new T.BufferAttribute(pos,3))
+  g.setAttribute('station',new T.BufferAttribute(chainage,1))
   g.setAttribute('route',new T.BufferAttribute(route,4,true))
   g.setAttribute('drift',drift)
   g.setIndex(index);g.setDrawRange(0,count*(stride-1)*6)

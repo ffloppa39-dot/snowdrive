@@ -8,10 +8,55 @@ function panel(material,w,h){
  map.anisotropy=4;material.map=map;material.needsUpdate=true
  return {ctx,map,original}
 }
-export function readouts(mats){
+// The needle in the car sweeps 270 degrees clockwise, from six o'clock
+// at idle-off to three o'clock at 10,000 rpm. Light the engraved markings
+// on a separate face so the daytime yellow dial stays completely intact.
+function nightDial(){
+ const canvas=document.createElement('canvas')
+ canvas.width=canvas.height=1024
+ const g=canvas.getContext('2d')
+ g.translate(512,512)
+ const satin=g.createRadialGradient(0,0,62,0,0,500)
+ for(const [x,c] of [[0,'#100b09'],[.60,'#221616'],[.69,'#110e0f'],[.93,'#281815'],[1,'#090709']]){
+  satin.addColorStop(x,c)
+ }
+ g.fillStyle=satin;g.fillRect(-512,-512,1024,1024)
+ const amber='#ff8f42',red='#ff3314'
+ function arc(r,from,to,color,width){
+  g.beginPath();g.arc(0,0,r,from,to)
+  g.lineWidth=width;g.strokeStyle=color;g.stroke()
+ }
+ const start=Math.PI*.5,step=Math.PI*.15,limit=start+step*8
+ arc(332,0,Math.PI*2,'#6c351c',4)
+ arc(459,start,limit,amber,5)
+ arc(458,limit,start+10*step,red,12)
+ g.textAlign='center';g.textBaseline='middle'
+ g.shadowBlur=16;g.shadowColor='#ff4d1fb0'
+ for(let i=0;i<=50;i++){
+  const major=i%5===0,a=start+step*i/5
+  const x=Math.cos(a),y=Math.sin(a),colour=i>=40?red:amber
+  const inner=major?399:427
+  g.beginPath();g.moveTo(inner*x,inner*y);g.lineTo(449*x,449*y)
+  g.strokeStyle=colour;g.lineWidth=major?13:6;g.stroke()
+  if(major){
+   g.font='bold 74px Arial';g.fillStyle=i>=40?red:'#ffa757'
+   g.fillText(String(i/5),363*x,363*y+4)
+  }
+ }
+ g.font='bold 35px Arial';g.fillStyle='#f47f37'
+ g.fillText('RPM',171,-23)
+ g.font='bold 30px Arial';g.fillText('× 1000',172,18)
+ const t=new T.CanvasTexture(canvas)
+ t.flipY=false;t.colorSpace=T.SRGBColorSpace;t.anisotropy=8
+ return t
+}
+
+export function readouts(mats,night){
  const speed=panel(mats.InfoR,512,312),trans=panel(mats.GearFace,160,144)
- let lastSpeed=-1,lastGear=''
+ const dial=mats.DialFace,dayFace=dial.map
+ let lastSpeed=-1,lastGear='',backlit
  return (km,gear)=>{
+  dial.map=night.value?(backlit??=nightDial()):dayFace
   const rounded=Math.round(km)
   if(lastSpeed!==rounded){
    lastSpeed=rounded
@@ -54,13 +99,13 @@ export function rearView(scene,renderer,root,body,cabin,pack,night){
   fragmentShader:`varying vec2 v; uniform sampler2D mirror,rear,crystal;uniform float night;
    void main(){
     // Auto-dimming electrochromic interior mirror tint in Linear HDR
-    vec3 c=texture2D(mirror,v).rgb*vec3(.62,.70,.78)+.004;
+    vec3 c=texture2D(mirror,v).rgb*vec3(.62,.70,.78)+mix(vec3(.004),vec3(.005,.006,.0075),night);
     float depth=texture2D(rear,vec2(.94-.88*v.x,.06+.88*v.y)).r;
     vec2 uv=v*vec2(1.,.49);
     vec3 clods=texture2D(crystal,uv*.091).rgb-.5;
     float fleck=texture2D(crystal,uv*.373+clods.rg*.017).b-.5;
     vec3 snow=pow(max(vec3(.754,.791,.846)-depth*.139+clods.r*.103+fleck*.105+.051*v.y,vec3(0.)),vec3(2.2));
-    if(night>.5)snow*=vec3(.048,.082,.162);
+    if(night>.5)snow*=vec3(.026,.033,.044);
     depth*=1.+.32*clods.g+.19*fleck;
     gl_FragColor=vec4(mix(c,snow,smoothstep(.023,.368,depth)),1.);
    }`

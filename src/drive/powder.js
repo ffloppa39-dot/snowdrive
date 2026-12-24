@@ -47,7 +47,7 @@ function tracks(scene,light){
     float opacity=edge*press*(1.-smoothstep(48.,146.,range))*(1.-smoothstep(245.,317.,end-v.w));
     vec3 c=toLinear(mix(vec3(.371,.409,.473)-shadow*.142,vec3(.997,1.,1.),ridge));
     if(night>.5){
-     c*=vec3(.028,.055,.118)+reflectedGold(w)+lamps(w)*.88;
+     c*=NIGHT_SNOW+reflectedGold(w)+lamps(w)*.88;
      opacity*=1.42;
     }else c*=vec3(.92,.96,1.02);
     gl_FragColor=vec4(c,opacity);
@@ -131,7 +131,7 @@ export function powder(scene,body,light){
    attribute vec4 state;attribute vec3 params;varying vec2 v;varying float alpha;varying float shade;
    void main(){
     vec4 ctr=viewMatrix*vec4(state.xyz,1.);
-    illumination=night>.5?vec3(.048,.086,.162)+lamps(state.xyz)*1.55+reflectedGold(state.xyz):vec3(.95,.97,1.)+lamps(state.xyz)*.55;
+    illumination=night>.5?NIGHT_SNOW*1.2+lamps(state.xyz)*1.55+reflectedGold(state.xyz):vec3(.95,.97,1.)+lamps(state.xyz)*.55;
     vec3 offset=vec3((uv-.5)*state.w,0.)*mat3(viewMatrix);
     local=(toBody*vec4(state.xyz+offset,1.)).xyz;
     ctr.xy+=position.xy*state.w;

@@ -91,7 +91,7 @@ export function mantle(body,slab,grain,night){
     float rim=smoothstep(.001,.026,h+.008*n.b);
     float l=clamp(.803+.128*normal.y+.089*normal.x+.066*normal.z+.050*n.x+.054*ice.y+.107*(shape.z-.47),.54,1.);
     vec3 col=pow(max(mix(vec3(.49,.558,.657),vec3(l-.021,l,min(1.,l+.039)),rim),vec3(0.)),vec3(2.2));
-    if(night>.5)col*=vec3(.042,.078,.158);
+    if(night>.5)col*=vec3(.025,.031,.039);
     gl_FragColor=vec4(col,1.);
    }`
  }))

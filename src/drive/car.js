@@ -114,7 +114,21 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
   const m=o.material
   if(!m||seen.has(m))return
   seen.add(m)
-  if(m.name==='Plate')m.color.multiplyScalar(.66)
+  if(m.name==='Plate'){
+   m.color.multiplyScalar(.66)
+   // Two small lamps in the lip over the rear plate. The lettering
+   // is separate geometry so it stays dark against the reflector.
+   m.onBeforeCompile=shader=>{
+    shader.uniforms.afterDark=night
+    shader.vertexShader='varying vec2 plate;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\nplate=position.zy;')
+    shader.fragmentShader='varying vec2 plate;uniform float afterDark;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+     vec2 delta=(vec2(abs(plate.x),plate.y)-vec2(.126,.602))*vec2(8.8,12.);
+     float falloff=1./(1.+dot(delta,delta));
+     outgoingLight+=afterDark*diffuseColor.rgb*vec3(.78,.83,.89)*falloff;
+     #include <opaque_fragment>`)
+   }
+  }
   if(m.name!=='Nero')return
   const prepare=m.onBeforeCompile,key=m.customProgramCacheKey()
   m.onBeforeCompile=(shader,r)=>{
@@ -136,7 +150,7 @@ export async function vehicle(scene,renderer,{night,highBeam},hdCar=true,onProgr
  })
  const screen=windscreen(body,renderer,night)
  const switches=wheelSwitches(wheel,screen.glass,highBeam)
- const digits=readouts(mats)
+ const digits=readouts(mats,night)
  const hands=driverHands(cabin,wheel,glove)
  const updateCabin=cabinLighting(body,{cabin,wheel,hand},night,leather)
  const rear=rearView(scene,renderer,root,body,cabin,screen.pack,night)

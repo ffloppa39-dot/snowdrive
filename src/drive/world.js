@@ -31,7 +31,7 @@ function buildHDREnvironments(renderer,alps,fir){
  for(let j=0;j<162;j++){
   const h=(.017+.071*Math.abs(Math.sin(34.16*j)))*(.57+.43*Math.cos(j*.126))
   g.globalAlpha=.65+.21*Math.cos(j*.27)
-  g.drawImage(fir.image,(j%4)*512,0,512,1024,j/162-.009,.515-h,h*.29,h)
+  g.drawImage(fir.image,(j%4)*512,(j%8<4?0:1024),512,1024,j/162-.009,.515-h,h*.29,h)
  }
  const pixels=base.getContext('2d').getImageData(0,0,W,H).data
  const sunDir=new T.Vector3(...sunPos).normalize()
@@ -74,19 +74,19 @@ function buildHDREnvironments(renderer,alps,fir){
 
    // Match the visible moon and keep its broad halo out of the hood reflection.
    const lum=.299*r+.587*gg+.114*b
-   let nr=lum*.018,ng=lum*.031,nb=lum*.058
+   let nr=lum*.015,ng=lum*.018,nb=lum*.023
    if(dir.y>0){
     const skyT=Math.min(1,dir.y*1.4)
-    nr=nr*(1-skyT)+.004*(1-skyT)+.0015
-    ng=ng*(1-skyT)+.011*(1-skyT)+.0035
-    nb=nb*(1-skyT)+.028*(1-skyT)+.010
+    nr=nr*(1-skyT)+.009*(1-skyT)+.003
+    ng=ng*(1-skyT)+.011*(1-skyT)+.004
+    nb=nb*(1-skyT)+.014*(1-skyT)+.006
    }else{
     nr*=.85;ng*=.92;nb*=1.05
    }
    const mDot=Math.max(0,dir.dot(moonDir))
    const mAng2=Math.max(0,2-2*mDot)
-   const mHalo=.044*Math.exp(-mAng2*22)+.20*Math.exp(-Math.sqrt(mAng2)*21.5)
-    +.78*Math.exp(-mAng2*776)+4.2*Math.exp(-mAng2*3250)
+   const mHalo=.005*Math.exp(-mAng2*19)+.016*Math.exp(-Math.sqrt(mAng2)*18)
+    +.037*Math.exp(-mAng2*936)+.048*Math.exp(-mAng2*8600)
    nr+=mHalo*.76;ng+=mHalo*.88;nb+=mHalo*1.0
    nightBuf[idx]=nr;nightBuf[idx+1]=ng;nightBuf[idx+2]=nb;nightBuf[idx+3]=1
   }
@@ -121,19 +121,19 @@ function lighting(scene,renderer,alps,fir){
 
 export async function world(scene,renderer,light,onProgress){
  const loader=new T.TextureLoader()
- const urls=['./assets/valais.jpg','./assets/snow.jpg','./assets/spruce.webp','./assets/chalk.jpg','./assets/skyline.png']
+ const urls=['./assets/valais.jpg','./assets/snow.jpg','./assets/spruce.webp','./assets/chalk.jpg','./assets/skyline.png','./assets/windpack.webp','./assets/boughs.webp']
  let done=0
- const bump=()=>{done++;onProgress?.(done/6)}
- const [alps,crystal,fir,rockmap,skyline,land]=await Promise.all([
+ const bump=()=>{done++;onProgress?.(done/(urls.length+1))}
+ const [alps,crystal,fir,rockmap,skyline,windpack,boughs,land]=await Promise.all([
   ...urls.map(u=>loader.loadAsync(u).then(t=>{bump();return t})),
   decodeLand('./assets/relief.bin.gz').then(l=>{bump();return l})
  ])
- for(const t of [alps,crystal,rockmap])t.wrapS=T.RepeatWrapping
- crystal.wrapT=rockmap.wrapT=T.RepeatWrapping
+ for(const t of [alps,crystal,rockmap,windpack])t.wrapS=T.RepeatWrapping
+ crystal.wrapT=rockmap.wrapT=windpack.wrapT=T.RepeatWrapping
  crystal.anisotropy=4
  alps.generateMipmaps=false;alps.minFilter=T.LinearFilter
  skyline.wrapS=T.RepeatWrapping;skyline.generateMipmaps=false;skyline.minFilter=T.LinearFilter
- const uniforms={...light,alps:{value:alps},skyline:{value:skyline},crystal:{value:crystal},fir:{value:fir},rockmap:{value:rockmap},
+ const uniforms={...light,alps:{value:alps},skyline:{value:skyline},crystal:{value:crystal},fir:{value:fir},rockmap:{value:rockmap},windpack:{value:windpack},boughs:{value:boughs},
   carPos:{value:new T.Vector3()},carDir:{value:new T.Vector4()},stopLight:{value:0},visibility:{value:455},
   level:{value:1},shadeMap:{value:null},sunClip:{value:new T.Matrix4()}}
  const sky=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
@@ -162,15 +162,15 @@ export async function world(scene,renderer,light,onProgress){
   const night=!!light.night.value
   scene.environment=night?nightEnv:dayEnv
   scene.environmentIntensity=night?.95:1.14
-  fill.color.set(night?0x7da8ff:0xfff4ff)
-  fill.groundColor.set(night?0x455ea0:0xc8d8f0)
-  fill.intensity=night?.17:.62
-  sun.color.set(night?0xc4daff:0xffc299)
-  sun.intensity=night?.52:([1.55,1.65,1.95,2.38,2.68][profile.level]??2.38)
+  fill.color.set(night?0xbecadb:0xfff4ff)
+  fill.groundColor.set(night?0x72829a:0xc8d8f0)
+  fill.intensity=night?.052:.62
+  sun.color.set(night?0xd3def1:0xffc299)
+  sun.intensity=night?.055:([1.55,1.65,1.95,2.38,2.68][profile.level]??2.38)
   if(night)sun.position.set(...moon)
   else sun.position.set(...sunPos)
   const filter=Math.min(profile.filter,renderer.capabilities.getMaxAnisotropy())
-  for(const t of [crystal,rockmap,fir])if(t.anisotropy!==filter){t.anisotropy=filter;t.needsUpdate=true}
+  for(const t of [crystal,rockmap,fir,windpack,boughs])if(t.anisotropy!==filter){t.anisotropy=filter;t.needsUpdate=true}
  }
  function view(camera,mirror=false,limit){
   terrain(camera,mirror,limit)

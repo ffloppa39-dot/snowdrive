@@ -32,7 +32,7 @@ function flagpoles(mat,uniforms,add){
     float crossmark=1.-smoothstep(.0,.016,max(min(a.x,a.y)-.091,max(a.x,a.y)-.31));
     vec3 n=normalize(cross(dFdx(world),dFdy(world)));
     vec3 flag=toLinear(mix(vec3(.96,.028,.047),vec3(1.),crossmark)*(.823+.19*dot(n,vec3(.79,.49,.37))));
-    if(night>.5)flag*=vec3(.058,.092,.178)+reflectedGold(world)+lamps(world);
+    if(night>.5)flag*=NIGHT_SNOW+reflectedGold(world)+lamps(world);
     gl_FragColor=vec4(mist(flag,world,length(world-cameraPosition)),1.);
    }`})
  for(const [d,h,yaw,tall] of [[39,-10.33,.18,6.44],[1541,11.8,-.44,6.94],[4532,-11.73,.56,6.56],[5432,-12,-.31,5.54],[6847,11.9,-.071,5.88]]){
@@ -116,7 +116,7 @@ function panels(mat,uniforms,add){
   varying vec2 v;varying vec3 w;uniform sampler2D atlas;
   void main(){
    vec3 col=toLinear(texture2D(atlas,v).rgb);
-   col*=night>.5?vec3(.08,.11,.17)+lamps(w)*3.8+reflectedGold(w):.94+lamps(w)*1.4;
+   col*=night>.5?NIGHT_SNOW*1.4+lamps(w)*5.2+reflectedGold(w):.94+lamps(w)*1.4;
    gl_FragColor=vec4(mist(col,w,length(cameraPosition-w)),1.);
   }
  `})

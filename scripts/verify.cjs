@@ -61,8 +61,21 @@ async function installClock(page){
      for(let i=0;i<p.length;i+=4)sum+=.2126*p[i]+.7152*p[i+1]+.0722*p[i+2]
      return sum/(w*h)
     }
+    // Count backlit detail separately from its dark surround. Lighting
+    // the whole face (or an isolated specular pixel) cannot pass this.
+    function display(x,y,w,h){
+     const p=ctx.getImageData(x,y,w,h).data
+     let ink=0,dark=0,light=0
+     for(let i=0;i<p.length;i+=4){
+      const r=p[i],g=p[i+1],b=p[i+2],v=.2126*r+.7152*g+.0722*b
+      if(v<21)dark++
+      if(r>100&&g>62&&r>1.2*g&&g>1.29*b){ink++;light+=v}
+     }
+     return {ink,dark,light:light/(ink||1)}
+    }
     return {sky:mean(131,6,128,34),road:mean(153,77,114,13),
-     dash:mean(239,115,75,22),dial:mean(164,124,32,22)}
+     dash:mean(239,115,75,22),dial:display(163,118,34,31),
+     speed:display(197,126,12,16),ac:display(264,172,28,9)}
    }
    let seq=0,frame=0
    window.requestAnimationFrame=f=>{queue.set(++seq,f);return seq}
@@ -195,8 +208,11 @@ async function verifyDesktop(baseUrl){
   assert.equal(seated.mode,3)
   assert.equal(seated.controls.lighting,'night')
   assert(day.road>170&&day.road<222,'Day snow exposure')
-  assert(night.sky<day.sky*.4&&night.dash<day.dash*.6,'Night sky and cabin darken together')
-  assert(night.road>80&&night.dial>85&&night.dial>night.dash*3,'Headlights and instruments remain legible')
+  assert(night.sky<22&&night.dash<10&&night.dash<day.dash*.2,'Sky and unlit leather stay dark at night')
+  assert(night.road>80&&night.road<day.road*.74,'Headlights reveal snow while retaining a night exposure')
+  assert(night.dial.ink>28&&night.dial.dark>420,'Amber graduations on a dark tachometer face')
+  assert(night.speed.ink>5&&night.ac.ink>7,'Speed and climate displays light up')
+  for(const part of [night.dial,night.speed,night.ac])assert(part.light-night.dash>70,'Legible backlighting')
   await page.keyboard.press('KeyV')
 
   // Chalet Village Garlands (station 4481 -> 4520) + High Beam Volumetric Cones (H)
@@ -244,6 +260,10 @@ async function verifyMobileTouch(baseUrl){
   const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:844,height:390},deviceScaleFactor:2})
   const errors=[]
   page.on('pageerror',e=>errors.push('TOUCH_ERR: '+e.message))
+  page.on('console',m=>{
+   if(m.type()==='error'||/THREE\.WebGLProgram|GL_INVALID|Shader Error/i.test(m.text()))errors.push(m.text().slice(0,400))
+  })
+  page.on('response',r=>{if(r.status()>=400)errors.push(`HTTP ${r.status()} ${r.url()}`)})
   await installClock(page)
   await page.goto(baseUrl+'#inspect')
   await page.waitForFunction(()=>document.body.dataset.ready==='1'||!document.querySelector('#startError').hidden,null,{timeout:35000,polling:50})
@@ -253,6 +273,26 @@ async function verifyMobileTouch(baseUrl){
   assert.equal(state.controls.preset,'medium')
   assert.equal(state.model.hd,false,'Mobile touch uses fast 462k GLB by default')
   await checkControls(page,n=>page.evaluate(n=>present(n),n),outDir,true)
+  // A shared night link may be opened by someone who normally drives
+  // in daylight. The village preview must leave the starting grid intact.
+  await page.goto(baseUrl+'?night#inspect')
+  await page.waitForFunction(()=>document.body.dataset.ready==='1',null,{timeout:35000,polling:50})
+  assert.equal(await page.locator('[data-lighting=night]').getAttribute('aria-pressed'),'true')
+  assert.equal(await page.locator('#tape').getAttribute('aria-pressed'),'false')
+  await page.tap('#launch')
+  const seat=await page.evaluate(()=>present(4))
+  assert.equal(seat.controls.lighting,'night')
+  assert.equal(seat.mode,3)
+  assert.equal(seat.road.d,0)
+  await page.tap('#beam')
+  await page.tap('#wipe')
+  const nightDrive=await page.evaluate(()=>present(9))
+  assert.equal(nightDrive.controls.beam,'high')
+  assert(nightDrive.windshield.running)
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('snowdrive.preferences.v2')).lighting),'day')
+  await page.tap('#seat')
+  assert.equal((await page.evaluate(()=>present(2))).mode,0)
+  console.log('Night link, touch lights, wipers and saved daylight preference passed')
   assert.deepEqual(errors,[])
  }finally{
   await browser.close()

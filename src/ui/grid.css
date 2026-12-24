@@ -173,6 +173,11 @@ body.night #shade{background:radial-gradient(ellipse at 50% 45%,transparent 40%,
 body.night nav button:not(#beam):not([aria-pressed=true]),body.night #pedals button:not(.on):not(.pedal){background:#09192ca6;border-color:#bcd0ec85;color:#f3f8ff}
 body.night nav button:not(#beam)[aria-pressed=true]{background:#e6f1ff;color:#111f38}
 body.night nav #wipe[aria-pressed=true] path+path{stroke:#e34b19}
+body.night.driver :is(header,nav,#meter,#pedals){opacity:.78;transition:opacity .22s}
+body.night.driver :is(nav,#pedals):is(:hover,:focus-within,:active){opacity:1}
+body.night.driver #meter{color:#ffe0ba}
+body.night.driver #gear{background:#f5c48c;color:#1d1513}
+body.night.driver #needle{background:linear-gradient(90deg,#f5c48c 0 77%,var(--heat) 77%)}
 body.night #overlay{background:#040c1994;color:white}
 body.night #tour{color:var(--ink);background:#e5edf9f2}
 @media(max-width:1260px){#tourHint{display:none}}

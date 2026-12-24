@@ -79,7 +79,7 @@ export function wetGlass(){
    flux--
    const v=.158+.587*weather(),u=(weather()-.53)*(1.20-.29*v)
    fromX=-1.23;fromY=1.27+.24*weather();fromZ=-u+weather()*.11-.055
-   const radius=.0087+.0128*weather()**1.36
+   const radius=.0031+.0073*weather()**1.57
    pellet(u,v,radius,true,min(.33,1/(2.6+s.speed*.8)),(weather()-.5)*.028,-.024,true)
    state.active++
   }

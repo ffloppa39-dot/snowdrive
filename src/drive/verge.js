@@ -41,7 +41,7 @@ export function poles(scene,uniforms){
    if((t>.58&&t<.83)||(t>1.43&&t<1.64))c=vec3(.123,.126,.156);
    float band=float(t<.086||(t>.365&&t<.445));
    c=toLinear(mix(c,vec3(.979,.94,.72),band)*l);
-   if(night>.5)c*=vec3(.048,.078,.152)+.14*band+reflectedGold(w);
+   if(night>.5)c*=NIGHT_SNOW+.016*band+reflectedGold(w);
    c+=lamps(w)*(1.1+4.2*band);
    gl_FragColor=vec4(mist(c,w,d),1.);
   }`

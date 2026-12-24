@@ -10,8 +10,8 @@ import {chalet} from './chalet.js'
 import {propMaterial} from './props.js'
 import {festive} from './festive.js'
 
-// Window halos and the faint chimney plume are tiny camera-facing
-// billboards, with no point lights, shadow maps or full-screen bloom.
+// Keep the last fraction of a metre of glow attached to the fixture.
+// The broader pool of light on the building is evaluated in lodge.js.
 function warmth(scene,uniforms,lights,smoke){
  const p=[],attrs=[],uv=[],idx=[]
  function append(x,y,z,r,a,age){
@@ -21,7 +21,7 @@ function warmth(scene,uniforms,lights,smoke){
   }
   idx.push(first,first+1,first+2,first+2,first+1,first+3)
  }
- for(const [x,y,z,r,a] of lights)append(x,y,z,r,a,-1)
+ for(const [x,y,z,r,a] of lights)append(x,y,z,r*.35,a*.23,-1)
  for(const [x,y,z,t] of smoke)for(let j=0;j<10;j++)append(x,y,z,1.45,.19,(t*.12+j*.1)%1)
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
@@ -45,11 +45,11 @@ function warmth(scene,uniforms,lights,smoke){
     }
     vec4 centre=viewMatrix*vec4(w,1.);
     if(night>.5){
-     if(param.z<0.){r*=1.17;m*=1.35;shade=vec3(1.,.49,.136);}
-     else shade*=vec3(.21,.27,.39);
-    }
+     if(param.z<0.){shade=vec3(1.,.58,.205);}
+     else shade*=vec3(.19,.204,.22);
+    }else if(param.z<0.)m*=.086;
     centre.xy+=uv*r;
-    centre.z+=param.z<0.?.17:.0;
+    centre.z+=param.z<0.?.044:.0;
     data=vec4(uv,m*param.y*(1.-smoothstep(57.,172.,-centre.z)),param.z);
     gl_Position=projectionMatrix*centre;
    }`,
@@ -65,11 +65,11 @@ function warmth(scene,uniforms,lights,smoke){
  g.renderOrder=5;g.frustumCulled=false;scene.add(g)
 }
 export function scenery(scene,uniforms,add,land){
- const mat=propMaterial(uniforms),lights=[],smoke=[]
+ const mat=propMaterial(uniforms),homes=propMaterial(uniforms,true),lights=[],smoke=[]
  const festival=festive(scene,uniforms,mat,add,land)
  for(const house of [...houses,...hamlet]){
   const build=house.type===3?chapel:chalet
-  add(build(house,mat,lights,smoke,festival.roof),house,26,325)
+  add(build(house,homes,lights,smoke,festival.roof),house,26,325)
  }
  wayside(mat,land,add);signs(mat,uniforms,add)
  warmth(scene,uniforms,lights,smoke)

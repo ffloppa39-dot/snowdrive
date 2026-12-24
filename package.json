@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "offline": "node scripts/build.mjs --offline",
     "test": "node --test scripts/*.test.mjs",
     "serve": "npx --yes serve dist -l 4173"
   },

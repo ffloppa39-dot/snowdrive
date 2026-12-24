@@ -65,9 +65,8 @@ function deposits(particles){
    if(!p.life||p.age<0||p.width===0)continue
    parcel.setXYZW(i,p.u,p.v,p.width,p.height)
    const dendrite=solid&&p.crystal&&p.kind===1
-   // A narrow meltwater meniscus forms at the base of a solid crystal.
-   // Only its optical depth goes into this buffer. Ice has its own mesh.
-   phase.setXYZW(i++,p.angle,p.seed,dendrite?0:p.flake,dendrite?p.wet*(1-.65*p.flake):p.wet)
+   // A granular footprint softens the crystal where it touches the pane.
+   phase.setXYZW(i++,p.angle,p.seed,dendrite?.48*p.flake:p.flake,dendrite?p.wet*(1-.65*p.flake):p.wet)
   }
   if(!warm&&!i)return 0
   if(!i)parcel.setXYZW(0,0,0,0,0)
@@ -116,7 +115,7 @@ function flight(body,glass,rig,grain,night){
     float d=length(q)+.31*graininess.g+.15*graininess.r;
     float a=1.-smoothstep(.34,.94,d);
     vec3 white=pow(max(vec3(.915,.937,.978)+.17*q.y+.14*graininess.g,vec3(0.)),vec3(2.2));
-    if(night>.5)white*=vec3(.07,.12,.22);
+    if(night>.5)white*=vec3(.114,.122,.136);
     gl_FragColor=vec4(white,a*value);
    }`
  }))
@@ -220,7 +219,7 @@ const slush=`
    c+=deep*rim+vec3(.006,.017,.03)*wet;
   }
   c=pow(max(c,vec3(0.)),vec3(2.2));
-  if(night>.5)c*=vec3(.052,.092,.188)+.065*crystal;
+  if(night>.5)c*=vec3(.084,.092,.107)+.052*crystal;
   gl_FragColor=vec4(c,a);
  }`
 function blanketMap(layer){
@@ -272,7 +271,7 @@ function innerGlass(night){
     float bevel=exp2(-offset.x*offset.x);
     float hood=exp2(-offset.y*offset.y)*smoothstep(-.36,-.21,q.x);
     float light=panel*(1.-.73*vent+.26*bevel-.67*hood);
-    vec3 reflected=mix(vec3(.086,.096,.12),vec3(.009,.014,.023),night)*(.21+.79*light);
+    vec3 reflected=mix(vec3(.086,.096,.12),vec3(.004,.0046,.0052),night)*(.21+.79*light);
     // Shade band and the ceramic dot fade around the mirror mount.
     float band=smoothstep(.076,.282,local.x);
     float edge=min(.283-local.x,length((local.xz-vec2(.235,0.))*vec2(.52,1.))-.084);
@@ -302,7 +301,8 @@ export function windscreen(body,renderer,night){
  let refined,solid=false
  function configure(profile){
   if(profile.level>=3&&!solid)warm=true
-  glass.catchSnow=solid=profile.level>=3
+  solid=profile.level>=3
+  glass.catchSnow=profile.level>=1
   uniforms.solid.value=+solid
   map.resize(profile.film)
   if(solid&&!refined)refined=refinedPane(pane.geometry)

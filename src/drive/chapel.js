@@ -1,6 +1,7 @@
 // Render a limewashed wayside chapel with a stone plinth, recessed
 // lancets, a bell chamber, four clock faces and a copper needle.
 import {Parts,wood,lit,snow,iron,frost,masonry} from './props.js'
+import {building} from './lodge.js'
 const {cos,sin,PI}=Math
 const render=0xede1c4,ashlar=0xb4a795,bronze=0x966733,slate=0x3a4452
 export function chapel(home,mat,lights){
@@ -74,7 +75,6 @@ export function chapel(home,mat,lights){
   box(a+.269,8.485,face+.146,.81,.087,.06,0x2e323c,0,.84)
   box(a-.308,8.247,face+.143,.673,.099,.061,0x2e323c,0,-.19)
   disk(a,8.19,face+.204,.119,bronze)
-  glow(a,8.19,face+.28,3.63,.187)
   box(a,10.99,c+1.68,2,1.56,.13,0x36303b)
   for(let j=-2;j<=2;j++)box(a+j*.39,10.99,c+1.77,.108,1.73,.15,bronze)
  }
@@ -107,5 +107,5 @@ export function chapel(home,mat,lights){
   box(s*1.706,1.46,z,.355,.128,.355,frost,snow)
   glow(s*1.706,1.24,z,1.77,.41)
  }
- return p.mesh(mat)
+ return building(p,mat,home)
 }

@@ -27,7 +27,7 @@ export function chunks(body,night){
   fragmentShader:`varying float l;uniform float night;
    void main(){
     vec3 c=pow(max(vec3(l-.025,l-.006,min(1.,l+.038)),vec3(0.)),vec3(2.2));
-    if(night>.5)c*=vec3(.055,.094,.186);
+    if(night>.5)c*=vec3(.052,.059,.071);
     gl_FragColor=vec4(c,1.);
    }`
  }),capacity)

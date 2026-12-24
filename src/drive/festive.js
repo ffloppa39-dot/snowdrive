@@ -18,15 +18,15 @@ function filaments(uniforms){
    void main(){
     vec4 eye=viewMatrix*vec4(position,1.);
     float d=length(eye.xyz);
-    float size=bulb.x*(1.+.009*d);
+    float size=bulb.x*(1.+.008*d);
     // Offset the glow a few centimetres from the glass, keeping it
     // depth-tested against trees, roof eaves and the car.
     eye.z+=.075;
     eye.xy+=uv*size;
     st=uv;
-    float twinkle=.91+.09*sin(time*(1.12+bulb.y)+bulb.y*58.);
+    float twinkle=.979+.021*sin(time*(1.12+bulb.y)+bulb.y*58.);
     float strength=(1.-smoothstep(64.,192.,d))*twinkle*bulb.z;
-    tint=vec4(1.,.53+.185*bulb.y,.092+.134*bulb.y,strength);
+    tint=vec4(1.,.57+.219*bulb.y,.186+.236*bulb.y,strength);
     gl_Position=projectionMatrix*eye;
    }`,
   fragmentShader:`
@@ -34,11 +34,14 @@ function filaments(uniforms){
    varying vec4 tint;
    void main(){
     float r2=dot(st,st);
-    float core=exp2(-r2*194.);
-    float glass=exp2(-r2*57.);
-    float halo=exp2(-r2*18.)*.24+exp2(-r2*5.)*.065;
+    // Conserve energy as the emitter becomes smaller than a pixel.
+    float pixel=dot(fwidth(st),fwidth(st))*.063;
+    float area=.0056+pixel;
+    float core=exp2(-r2/area)*.0056/area;
+    float glass=exp2(-r2*81.);
+    float halo=exp2(-r2*21.)*.111+exp2(-r2*6.)*.028;
     vec3 base=pow(max(tint.rgb,vec3(0.)),vec3(2.2));
-    vec3 light=base*(halo+glass*1.35)+vec3(1.,.86,.46)*core*5.4;
+    vec3 light=base*(halo+glass*.84)+vec3(1.,.774,.41)*core*4.2;
     gl_FragColor=vec4(light,tint.a);
    }`
  })
@@ -71,15 +74,15 @@ export function festive(scene,uniforms,mat,add,land){
    rail(cable,point(a),point(b),0,r,r,0x161820,0,.001)
   }
   function lamp(a,scale=1,power=1){
-   const [x,y,z]=a,i=p.length/3,seed=random(),strength=power*(.88+.2*random())
+   const [x,y,z]=a,i=p.length/3,seed=random(),strength=power*(.51+.51*random())
    for(let k=0;k<4;k++){
-    p.push(x,y,z);attr.push(.53*scale,seed,strength)
+    p.push(x,y,z);attr.push(.39*scale,seed,strength)
     uv.push(k&1?1:-1,k&2?1:-1)
    }
    idx.push(i,i+1,i+2,i+2,i+1,i+3)
    cable.origin(x,y,z)
-   const r=.039*scale
-   cable.post(0,-r*.82,0,r*1.53,r,0xffd778,lit,6,r*.83)
+   const r=.029*scale
+   cable.post(0,-r*.82,0,r*1.53,r,seed<.38?0xffbc56:0xffdc91,lit,6,r*.83)
    cable.post(0,r*.68,0,r*1.3,r*.59,iron,0,6)
   }
   function string(a,b,sag,spacing,scale=1,icicles=false){
@@ -116,7 +119,7 @@ export function festive(scene,uniforms,mat,add,land){
    cable.post(0,y+.31,0,.117,.163,frost,snow,8,.089)
    for(const h of [.55,1.17,y-.08,y+.12])cable.post(0,h,0,.079,.146,iron)
    anchors.push(cable.point(-sign*.07,y,0))
-   pool(base.x,base.z,6,.19)
+   pool(base.x,base.z,5,.115)
   }
   string(...anchors,sag,.47,1.11,true)
   // A six-armed snow crystal is tied to the middle of selected spans.
@@ -138,8 +141,8 @@ export function festive(scene,uniforms,mat,add,land){
    }
    lamp(offset(0,0),1.19)
   }
-  for(let i=-2;i<=2;i++)pool(mid.x+3.5*i*mid.cs,mid.z+3.5*i*mid.sn,10.7,.18)
-  sources.push([mid.x,mid.y+y-sag,mid.z,92])
+  for(let i=-2;i<=2;i++)pool(mid.x+3.5*i*mid.cs,mid.z+3.5*i*mid.sn,9.6,.142)
+  sources.push([mid.x,mid.y+y-sag,mid.z,57])
   finish()
  }
  // Leave the remote mountain stretches dark between inhabited places.
@@ -148,7 +151,7 @@ export function festive(scene,uniforms,mat,add,land){
    [4512,7.04,2.01,true],[4538,6.95,2.08],[4575,7.14,2.01,true],[4610,6.81,1.86],
    [5426,7.14,2.28,true],[5454,6.91,1.96]])street(d,y,sag,star)
  function roof(home,p,edge,depth,peak,slope,a,b){
-  if(![50,948,1554,2310,3826,4548,4607,4618,5385,5454,6081,6858].includes(home.d))return
+  if(![50,948,1554,2310,3826,4548,4607,4618,5385,5454,6081,6858].includes(home.d))return false
   const {string,finish}=group(home,44)
   const ht=peak-edge*slope
   for(const s of [-1,1]){
@@ -177,6 +180,7 @@ export function festive(scene,uniforms,mat,add,land){
    }
   }
   finish()
+  return true
  }
  // A single local light on the PBR car follows the combined contribution
  // of nearby spans. The thousands of static bulbs need no shadow passes.

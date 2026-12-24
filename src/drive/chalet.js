@@ -1,5 +1,6 @@
 import {Parts,wood,rock,snow,lit,iron,frost} from './props.js'
 import {rng} from './pass.mjs'
+import {building,windowGlass} from './lodge.js'
 // Traditional two-storey alpine refuges. Sizes, eaves, shutters, dormer
 // lighting and outbuildings vary, but all belong to the same small valley.
 export function chalet(home,mat,lights,smoke,roofLights){
@@ -82,19 +83,22 @@ export function chalet(home,mat,lights,smoke,roofLights){
  function windowPane(u,v,f,w,h,on,shutters){
   const g=on?panes[Math.floor(rand()*panes.length)]:0x344456
   box(u,v,f+.087,w+.21,h+.21,.18,0x31262b,wood)
-  box(u,v,f+.189,w,h,.035,g,on?lit:0)
+  windowGlass(p,u,v,f+.205,w,h,g,on)
   box(u,v,f+.226,.047,h,.054,beam,wood)
   box(u,v+.063,f+.216,w,.042,.051,beam,wood)
   for(let t of [-1,1]){
    box(u+t*(w*.5+.032),v,f+.185,.059,h+.164,.145,beam,wood)
    if(shutters){
     box(u+t*(w*.77+.105),v,f+.128,w*.425,h+.125,.11,stain,wood)
+    for(let j=-4;j<=4;j++){
+     box(u+t*(w*.77+.105),v+j*h*.097,f+.187,w*.379,.082,.026,stain,wood,0,-.31)
+    }
     for(let j of [-1,1])box(u+t*(w*.77+.105),v+j*h*.325,f+.202,w*.434,.058,.046,dark,wood)
    }
   }
   box(u,v-h*.5-.10,f+.198,w+.29,.11,.29,beam,wood)
   box(u,v-h*.5-.021,f+.249,w+.27,.066,.222,frost,snow)
-  if(on)lights.push([...p.point(u,v,f+.36),scale*(w+1.76),.24])
+  if(on)lights.push([...p.point(u,v,f+.232),scale*(w+1.76),.14])
  }
  for(let face=0;face<4;face++){
   local(face)
@@ -118,7 +122,7 @@ export function chalet(home,mat,lights,smoke,roofLights){
    windowPane(.02,wall+.762,f+.106,.77,.845,rand()>.25,false)
    box(0,1.24,f+.15,1.27,2.44,.25,dark,wood)
    box(0,1.18,f+.296,1.045,2.26,.095,beam,wood)
-   box(0,1.65,f+.358,.718,.723,.05,0xffad55,lit)
+   windowGlass(p,0,1.65,f+.384,.718,.723,0xffb96a,true)
    box(0,1.65,f+.4,.052,.765,.04,beam,wood)
    box(.422,1.12,f+.378,.072,.158,.11,0xb6864c)
    for(let j=0;j<3;j++){
@@ -148,12 +152,14 @@ export function chalet(home,mat,lights,smoke,roofLights){
     box(w*j,3.695,f+.67,.191,.094,1.13,frost,snow)
     box(j*1.122,2.029,f+.408,.203,.30,.237,0xffca72,lit)
     box(j*1.122,2.211,f+.407,.283,.117,.286,iron)
-    lights.push([...p.point(j*1.122,2.03,f+.56),3.8*scale,.61])
+    box(j*1.122,1.866,f+.407,.245,.054,.259,iron)
+    for(const sx of [-1,1])box(j*1.122+sx*.098,2.02,f+.533,.021,.31,.018,iron)
+    lights.push([...p.point(j*1.122,2.03,f+.544),3.8*scale,.61])
    }
   }
  }
  local(0)
- roofLights(home,p,edge,depth,peak,slope,a,b)
+ const decorated=roofLights(home,p,edge,depth,peak,slope,a,b)
  if(!shed){
   const sx=a*(rand()<.5?-.43:.47),sz=-b*.42
   box(sx,peak-.114,sz,.722,2.16,.797,chimney,rock)
@@ -162,5 +168,5 @@ export function chalet(home,mat,lights,smoke,roofLights){
   p.post(sx,peak+1.51,sz,.15,.387,iron,0,10,.109)
   smoke.push([...p.point(sx,peak+1.69,sz),d])
  }
- return p.mesh(mat)
+ return building(p,mat,home,decorated)
 }

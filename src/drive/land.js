@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {air,beams,hillside} from './light.js'
 import {clamp} from './physics.mjs'
+import {branches,pineVS,boughVS} from './spruce.js'
 
 export async function decodeLand(url='./assets/relief.bin.gz'){
  const res=await fetch(url)
@@ -62,55 +63,33 @@ void main(){
  vec3 q=world-cameraPosition;
  float d=length(q);
  vec3 ice=mountainside(world,wet);
- if(night>.5)ice*=vec3(.028,.055,.118)+reflectedGold(world)+lamps(world);
+ if(night>.5)ice*=NIGHT_SNOW+reflectedGold(world)+lamps(world);
  else if(d<(highBeam>.5?162.:56.))ice+=lamps(world);
  ice=distanceFog(ice,world,d);
  gl_FragColor=vec4(ice,1.);
 }`
-const pineVS=`
-uniform float time;
-attribute vec4 tree;
+const pineFS=map=>air+beams+`
+uniform sampler2D ${map};
 varying vec2 atlas;
-varying float brightness;
+varying vec4 foliage;
 varying vec3 world;
 void main(){
- vec2 r=normalize(cameraPosition.xz-tree.xz+vec2(.001));
- vec2 a=vec2(r.y,-r.x);
- float seed=fract(tree.x*.239+tree.z*.547);
- float turn=position.z;
- float th=turn*(.88+.105*seed);
- a=a*cos(th)+r*sin(th);
- float width=tree.w*(.452+.204*fract(seed*22.034)+.189*(1.-smoothstep(1.8,6.4,tree.w)));
- vec2 xz=tree.xz+width*(a*position.x+r*(.42-abs(position.x))*.115);
- xz+=(seed-.5)*tree.w*.099*vec2(.69,-.33)*position.y;
- float phase=time*1.63+tree.x*.11+tree.z*.073;
- float sway=sin(phase)*.005+sin(phase*2.48+seed*5.)*.0026;
- xz+=vec2(-.91,.43)*sway*tree.w*position.y*position.y;
- world=vec3(xz.x,tree.y+tree.w*position.y,xz.y);
- float col=floor(seed*4.);
- float side=fract(12.*seed)<.5?-1.:1.;
- if(turn!=0.)side=-side;
- atlas=vec2((col+.5+position.x*side*.994)*.25,position.y);
- brightness=(.891+.288*fract(seed*63.214))*(.64+.44*position.y)*(1.-abs(turn)*.07);
- gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
-}`
-const pineFS=air+beams+`
-uniform sampler2D fir;
-varying vec2 atlas;
-varying float brightness;
-varying vec3 world;
-void main(){
- vec4 tex=texture2D(fir,atlas);
+ vec4 tex=texture2D(${map},atlas);
  float d=length(world-cameraPosition);
  float fade=1.-smoothstep(.57*visibility,.77*visibility,d);
- float alpha=smoothstep(.19,.66,tex.a)*fade;
+ float alpha=smoothstep(.15,.67,tex.a)*fade*foliage.w;
  if(alpha<(level<.5?.51:.06))discard;
- vec3 base=toLinear(mix(vec3(.043,.079,.146),tex.rgb*brightness*vec3(.91,.97,1.04),.96));
- if(night>.5)base*=vec3(.032,.06,.125)+lamps(world)+reflectedGold(world)*1.25;
+ vec3 base=toLinear(tex.rgb*foliage.x);
+ if(night>.5){
+  vec3 lamp=lamps(world);
+  base*=NIGHT_SNOW*(1.07+.71*foliage.y)+lamp*1.36+reflectedGold(world)*1.25;
+  base+=lamp*vec3(.014,.019,.018);
+ }
  else{
-  // Golden HDR sunset rim on snow-laden upper spruce branches
-  float crown=smoothstep(.45,.99,atlas.y)*smoothstep(.26,.73,tex.r);
-  base+=vec3(.24,.105,.028)*crown;
+  float crown=smoothstep(.27,.98,foliage.y)*smoothstep(.24,.75,tex.r);
+  float sun=smoothstep(-.25,.38,foliage.z+.096*foliage.y);
+  base*=mix(vec3(.52,.651,.835),vec3(1.1,1.04,.982),sun);
+  base+=vec3(.295,.152,.063)*crown*sun;
  }
  gl_FragColor=vec4(mist(base,world,d),alpha);
 }`
@@ -155,26 +134,31 @@ export function mountains(scene,land,uniforms){
   tiles[a+b*n].trees.push(i)
  }
  const ground=batch(scene,uniforms,positions,indices,landVS,landFS,'tile',2,tiles.length)
- function forest(turns,levels=1){
+ function forest(levels){
   const p=[],idx=[]
-  for(let turn of turns)for(let j=0;j<=levels;j++)for(let i=0;i<=2;i++){
+  for(let j=0;j<=levels;j++)for(let i=0;i<=2;i++){
    let v=p.length/3
-   p.push(i*.5-.5,j/levels,turn)
+   p.push(i*.5-.5,j/levels,0)
    if(i<2&&j<levels)idx.push(v,v+1,v+3,v+1,v+4,v+3)
   }
-  return batch(scene,uniforms,p,idx,pineVS,pineFS,'tree',4,grove.length/4,true)
+  return batch(scene,uniforms,p,idx,pineVS,pineFS('fir'),'tree',4,grove.length/4,true)
  }
- const far=forest([0]),near=forest([0,1,-1],3)
- const view=new T.Frustum(),matrix=new T.Matrix4()
+ uniforms.branchRange={value:0}
+ const far=forest(1),near=forest(6),spruce=branches()
+ const limbs=batch(scene,uniforms,spruce.p,spruce.idx,boughVS,pineFS('boughs'),'tree',4,grove.length/4,true)
+ limbs.g.setAttribute('spray',new T.Float32BufferAttribute(spruce.spray,4))
+ const view=new T.Frustum(),matrix=new T.Matrix4(),crown=new T.Sphere()
  function select(cam,mirror=false,limit){
   cam.updateMatrixWorld()
   view.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
   const {x,z}=cam.position,{reach,near:closeRange,level}=select.profile
+  const radius=mirror||cam.isOrthographicCamera?0:Math.min(48,closeRange*.62)
+  uniforms.branchRange.value=radius
   const R=limit??(mirror?([96,147,196,226,285][level]??226):reach)
   uniforms.visibility.value=R
   const left=Math.max(0,Math.floor((x-R-ox)/q)),right=Math.min(n-1,Math.floor((x+R-ox)/q))
   const top=Math.max(0,Math.floor((z-R-oz)/q)),bottom=Math.min(m-1,Math.floor((z+R-oz)/q))
-  let count=0,close=0,distant=0
+  let count=0,close=0,distant=0,detailed=0
   for(let i=left;i<=right;i++)for(let j=top;j<=bottom;j++){
    const t=tiles[i+j*n]
    const dx=t.x-x,dz=t.z-z
@@ -185,14 +169,20 @@ export function mountains(scene,land,uniforms){
     const a=grove[k],b=grove[k+1],c=grove[k+2],h=grove[k+3]
     const d2=(x-a)*(x-a)+(z-c)*(z-c)
     if(d2>(R*.77+6)**2)continue
+    // A whole forest tile can be visible through one corner. Cull the
+    // costly branch mesh per tree, including its lean and wind motion.
+    if(d2<radius*radius&&d2<25*h*h){
+     crown.center.set(a,b+.5*h,c);crown.radius=.63*h
+     if(view.intersectsSphere(crown))limbs.entries.setXYZW(detailed++,a,b,c,h)
+    }
     if(d2<closeRange*closeRange&&!mirror)near.entries.setXYZW(close++,a,b,c,h)
     else far.entries.setXYZW(distant++,a,b,c,h)
    }
   }
-  ground.flush(count);near.flush(close);far.flush(distant)
+  ground.flush(count);near.flush(close);far.flush(distant);limbs.flush(detailed)
  }
  select.shadowTrees=()=>{
-  const mat=new T.ShaderMaterial({uniforms:{fir:uniforms.fir,time:uniforms.time},vertexShader:pineVS,
+  const mat=new T.ShaderMaterial({uniforms:{fir:uniforms.fir,time:uniforms.time,branchRange:uniforms.branchRange},vertexShader:pineVS,
    fragmentShader:`uniform sampler2D fir; varying vec2 atlas;
     void main(){if(texture2D(fir,atlas).a<.43)discard;gl_FragColor=vec4(1.);}`,side:T.DoubleSide,colorWrite:false})
   const mesh=new T.Mesh(near.g,mat);mesh.frustumCulled=false;return mesh

@@ -77,7 +77,7 @@ export function ice(body,rig,glass,grain,night){
    uniform float night;
    void main(){
     vec3 eye=normalize(cameraPosition-world),sun=normalize(vec3(6.,3.6,4.));
-    vec3 tint=mix(vec3(1.),vec3(.068,.116,.235),night);
+    vec3 tint=mix(vec3(1.),vec3(.118,.123,.13),night);
     vec3 face=faceforward(normalize(n),-eye,normalize(n));
     if(phase.g>.5){
      vec2 uv=shape.xy+shape.z*vec2(.57,-.37)+phase.b;
@@ -94,6 +94,7 @@ export function ice(body,rig,glass,grain,night){
     float sparkle=pow(max(.0,dot(face,normalize(sun+eye))),28.);
     float rim=pow(1.-max(0.,dot(eye,face)),3.);
     vec3 c=pow(max(mix(vec3(.38,.493,.662),vec3(1.08,1.12,1.18),scatter),vec3(0.)),vec3(2.2))+vec3(1.6,1.35,1.0)*sparkle+.22*rim;
+    c=mix(c,vec3(dot(c,vec3(.28,.6,.12))),night*.91);
     gl_FragColor=vec4(c*tint,phase.r*clamp(.5+.48*cloud+.15*rim,.0,1.));
    }`
  })
@@ -155,7 +156,7 @@ export function ice(body,rig,glass,grain,night){
     obj.position.copy(landing).addScaledVector(n,.00066+high*(crystal?.18:.56))
     const cell=clamp(Math.floor(p.v*H/.96),0,H-1)*W+clamp(Math.floor((p.u+.8)*W/1.6),0,W-1)
     const exposed=1-clamp(glass.layer.depth[cell]/.019)
-    opacity=(crystal?.95:.88)*clamp(p.flake*1.71)*flatten*exposed
+    opacity=(crystal?.62:.88)*clamp(p.flake*1.71)*flatten*exposed
     if(opacity<.01)continue
     landed++
    }

@@ -46,10 +46,17 @@ function setupFullscreen(){
 async function start(){
  const canvas=$('screen')
  const prefs=preferences()
+ const nightLaunch=new URLSearchParams(location.search).has('night')||document.documentElement.hasAttribute('data-night')
+ // Trying the night link should leave the time of day on the normal
+ // URL alone, even when switching beams or changing graphics settings.
+ let savedLighting=prefs.lighting
+ if(nightLaunch)prefs.lighting='night'
+ const persist=()=>save({...prefs,lighting:savedLighting})
  let profile=profiles[prefs.preset],opening=location.hash!=='#test',settings=opening
  let quality=1,optics,menuFrame=0
  setupMenu(prefs,name=>{
-  profile=profiles[prefs.preset];save(prefs)
+  if(name==='lighting')savedLighting=prefs.lighting
+  profile=profiles[prefs.preset];persist()
   if(!optics)return
   if(name==='preset'||name==='lighting'){configure();if(opening)menuDraw();else draw(0)}
   else setControls()
@@ -84,7 +91,7 @@ async function start(){
  const dust=powder(scene,car.body,ground.uniforms),active=new Map(),buttons=[...document.querySelectorAll('[data-key]')]
  const flakes=flurry(scene,ground.uniforms),shadows=sunShadows(renderer,car,ground),probe=paintProbe(renderer,scene,car,ground)
  const wheel=handwheel($('handwheel'),requestDraw)
- optics=lens(renderer,scene,light)
+ optics=lens(renderer,scene,ground.uniforms)
  const keys={KeyW:'gas',ArrowUp:'gas',KeyS:'stop',ArrowDown:'stop',KeyD:'right',ArrowRight:'right',KeyA:'left',ArrowLeft:'left',Space:'hand'}
  let s=place(),input={},paused=opening,hear=false,mode=0,acc=0,prev=0,camYaw=s.yaw,orbit=0,tilt=0,zoom=1,drag=null
  let cabin=driverMotion(s)
@@ -123,7 +130,7 @@ async function start(){
  function toggleBeam(){
   if(paused)return
   prefs.beam=prefs.beam==='high'?'low':'high'
-  syncLights();save(prefs);requestDraw()
+  syncLights();persist();requestDraw()
   const label=$('beamState')
   label.getAnimations().forEach(a=>a.cancel())
   label.animate([{opacity:1,offset:0},{opacity:1,offset:.72},{opacity:0}],{duration:1200})
@@ -141,7 +148,9 @@ async function start(){
   })
  }
  function showCar(){
-  const model=paddock(camera,s)
+  // The night preview sits under the village lights. Keep the actual
+  // drive and the driver's head state at the start of the pass.
+  const model=paddock(camera,light.night.value?place(4507):s)
   ground.move(model);car.update(model,0,900,'N',false);car.glow(camera,false)
   environment(model,false)
   car.screen.draw(camera,false,0)
@@ -161,7 +170,10 @@ async function start(){
  $('configure').onclick=()=>showGrid(true)
  $('launch').onclick=()=>{
   if(!settings||$('launch').disabled)return
-  if(opening){camera.clearViewOffset();probe.invalidate();opening=false}
+  if(opening){
+   camera.clearViewOffset();probe.invalidate();opening=false
+   if(nightLaunch&&prefs.lighting==='night')selectCamera(3)
+  }
   showGrid(false);pause(false)
  }
  function pause(value){
@@ -187,7 +199,7 @@ async function start(){
   resize()
  }
  function toggleTape(){
-  prefs.tape=!useTape(prefs);save(prefs)
+  prefs.tape=!useTape(prefs);persist()
   applyTape()
   if(paused)draw(0)
   else requestDraw()

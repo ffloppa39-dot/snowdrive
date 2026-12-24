@@ -8,6 +8,9 @@ export const hdrCommon=`
 #ifndef SNOWDRIVE_HDR
 #define SNOWDRIVE_HDR
 const vec3 SUN_DIR=normalize(vec3(6.,3.6,4.));
+// Linear irradiance under a cloud deck. Use the same white point on
+// both sides of the seam between the deformable strip and the terrain.
+const vec3 NIGHT_SNOW=vec3(.014,.017,.022);
 vec3 toLinear(vec3 c){return pow(max(c,vec3(0.)),vec3(2.2));}
 #endif
 `
@@ -50,29 +53,26 @@ vec3 moonlight(vec3 d,vec2 uv,vec3 c){
  float a=length(d-m);
  float l=dot(c,vec3(.51,.39,.10));
  float lit=smoothstep(.51,.97,c.r);
- vec3 rock=vec3(.022,.039,.079)+vec3(.106,.169,.265)*l*l+vec3(.135,.162,.204)*lit;
- rock+=vec3(.095,.13,.175)*exp2(-a*a*34.)*l;
- rock=mix(rock,vec3(.084,.126,.203),smoothstep(.12,.34,-d.y));
- vec3 rockLin=toLinear(rock);
+ float slope=.19+.49*l*l+.36*lit+.12*exp2(-a*a*34.)*l;
+ // Snow haze fills the lower valleys. Keep distant mountains behind
+ // the local treeline as the two approach the same horizon colour.
+ float valley=1.-smoothstep(-.05,.19,d.y);
+ vec3 rockLin=mix(NIGHT_SNOW*slope,vec3(.018,.021,.026),.87*valley);
  if(open<=0.)return rockLin;
- vec3 sky=mix(vec3(.115,.192,.32),vec3(.022,.052,.126),smoothstep(.015,.39,d.y));
- sky=mix(sky,vec3(.008,.019,.058),smoothstep(.29,.85,d.y));
- vec3 skyLin=toLinear(sky);
- // True HDR lunar Mie corona + pinpoint HDR stars for glossy reflections
- float halo=.044*exp2(-a*a*32.)+.20*exp2(-a*31.)+.78*exp2(-a*a*1120.);
- skyLin+=vec3(.42,.66,1.)*halo;
- float mist=smoothstep(.04,.22,d.y)*(1.-smoothstep(.93,.998,d.y));
- vec3 stars=starfield(skyCoord,164.,.036,.78,px)*2.6+starfield(skyCoord,359.,.046,.82,px)*1.5;
- skyLin+=stars*(.24+.76*mist)*smoothstep(.027,.19,a);
- vec2 cirrus=vec2(4.1*d.x+1.9*d.z,37.*d.y+2.8*d.x);
- float cloud=vapour(cirrus)+.48*vapour(cirrus*2.76);
- skyLin+=vec3(.008,.014,.026)*smoothstep(.68,1.38,cloud)*(1.-smoothstep(.08,.48,d.y));
- if(a<.026){
-  vec2 p=(d.xy-m.xy)/.018;
-  float seas=1.-smoothstep(.58,1.15,vapour(3.*p)+.44*vapour(9.*p));
-  vec3 disc=vec3(.95,.98,1.)*4.2*(1.-.21*seas-.11*smoothstep(.011,.018,a));
-  skyLin=mix(skyLin,disc,1.-smoothstep(.0172-border,.0177+border,a));
- }
+ // Project two irregular cloud layers onto a shallow dome. Near the
+ // horizon snow-laden air hides most stars and diffuses the lunar disc.
+ vec2 uvCloud=d.xz/(.26+max(0.,d.y));
+ vec2 p=uvCloud*2.7;
+ float cloud=vapour(p)+.46*vapour(p*2.24+4.7)+.18*vapour(p*5.51);
+ float veil=smoothstep(.31,1.27,cloud);
+ vec3 skyLin=mix(vec3(.018,.021,.026),vec3(.003,.004,.006),smoothstep(-.04,.58,d.y));
+ skyLin*=.74+.42*veil;
+ float halo=.005*exp2(-a*a*28.)+.016*exp2(-a*26.)+.037*exp2(-a*a*1350.);
+ // About half a degree across. Filter the disc itself at low resolution.
+ float disc=1.-smoothstep(.005-border,.005+border,a);
+ skyLin+=vec3(.92,.955,1.)*(halo*(.60+.44*cloud)+.22*disc*(1.-.78*veil));
+ float gap=smoothstep(.07,.45,d.y)*(1.-smoothstep(.22,.63,veil));
+ skyLin+=starfield(skyCoord,194.,.029,.92,px)*.09*gap;
  return mix(rockLin,skyLin,open);
 }
 vec3 sunset(vec3 d){
@@ -108,9 +108,9 @@ vec3 mist(vec3 c,vec3 w,float dist){
  sky+=vec3(1.,.68,.40)*sunScatter*.42;
  if(night>.5){
   vec3 m=normalize(vec3(${moon.map(x=>x.toFixed(4)).join(',')}));
-  sky=toLinear(vec3(.113,.173,.273)+vec3(.039,.048,.069)*clamp((cameraPosition.y-w.y)*.011,0.,1.));
-  sky+=vec3(.18,.31,.55)*pow(max(0.,dot(ray,m)),6.)*.08;
-  amount=1.-exp(-dist*.0021-dist*dist*.0000041);
+  sky=vec3(.018,.021,.026)+.003*clamp((cameraPosition.y-w.y)*.014,0.,1.);
+  sky+=vec3(.004,.0045,.0055)*pow(max(0.,dot(ray,m)),9.);
+  amount=1.-exp(-dist*.0072-dist*dist*.000024);
  }
  return mix(c,sky,amount);
 }
@@ -126,7 +126,7 @@ uniform sampler2D warmMap;
 uniform vec4 warmRect;
 vec3 reflectedGold(vec3 w){
  float f=texture2D(warmMap,(w.xz-warmRect.xy)*warmRect.zw).r;
- return vec3(.92,.36,.055)*f*(night>.5?1.18:.24);
+ return vec3(.96,.446,.147)*f*(night>.5?.32:.24);
 }
 vec3 projector(float x,float y,float t,float high){
  float width=.34+t*.285;
@@ -154,18 +154,35 @@ vec3 lamps(vec3 w){
  float x=abs(d.x);
  float t=max(.0,d.y-2.);
  if(night>.5||highBeam>.5){
+  // The patch directly in front of the car bounces a little light
+  // outwards. Bank faces, nearby branches and blowing snow share it.
+  vec3 bounce=vec3(0.);
+  if(night>.5&&abs(d.y-5.)<20.&&x<16.){
+   vec3 p=vec3(x-3.6,d.y-5.,y-.36);
+   float spread=exp2(-dot(p*p,vec3(.069,.022,.39)));
+   bounce=vec3(.092,.094,.099)*spread*(.42+.58*smoothstep(.8,2.65,x));
+  }
   if(d.y<1.83){
    float a=x-.702,b=d.y+2.94;
    float wash=exp2(-1.02*a*a-.24*b*b-1.12*y*y);
    float led=exp2(-3.6*a*a-1.14*b*b-1.85*y*y);
-   return vec3(1.,.022,.003)*stopLight*(1.35*led+.82*wash)*(night>.5?1.45:.48);
+   return bounce+vec3(1.,.016,.002)*stopLight*(1.32*led+.49*wash)*(night>.5?.73:.48);
   }
   if(t>162.||(highBeam<.5&&t>64.))return vec3(0.);
   vec3 pair=projector(d.x-.73,y,t,highBeam)+projector(-d.x-.73,y,t,highBeam);
-  // Smooth near-field highlight roll-off preserves snowdrift ridge detail right ahead of hood
   vec3 compressed=pair*1.58/(vec3(1.)+pair*.48);
-  vec3 beam=smoothstep(1.92,3.14,d.y)*compressed;
-  return beam*(night>.5?1.:.28);
+  if(night>.5){
+   // A broad, much weaker peripheral lobe catches the nearby bank and
+   // tree trunks. The dipped cut-off rises on the passenger side.
+   float lateral=d.x/(t+.75);
+   float lift=.22*smoothstep(.005,.23,lateral);
+   float upper=1.-smoothstep(.5+lift-.018*t,.8+lift+.012*t,y);
+   float feather=exp2(-3.6*lateral*lateral)*(1.-smoothstep(9.,39.,t));
+   float scatter=feather*(1.-smoothstep(.28,2.7+.026*t,y));
+   compressed*=mix(.26,.48,smoothstep(1.,12.,t))*(.84+.16*upper);
+   compressed+=vec3(.94,.965,1.)*(.133*feather*upper+.034*scatter);
+  }
+  return bounce+smoothstep(1.92,3.14,d.y)*compressed*(night>.5?1.:.28);
  }
  float lobe=(x-.77-t*.079)/(.53+.23*t);
  float falloff=1./(1.+.0032*t*t);

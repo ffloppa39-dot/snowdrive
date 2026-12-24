@@ -79,7 +79,7 @@ export function slush(body,grain,night){
     vec3 white=vec3(sun-.029,sun-.014,sun+.033);
     vec3 shadow=vec3(.26,.312,.394)+.18*chips.g;
     vec3 col=pow(max(mix(shadow,white,smoothstep(.0,.83,coverage)),vec3(0.)),vec3(2.2));
-    if(night>.5)col*=vec3(.046,.084,.168);
+    if(night>.5)col*=vec3(.025,.031,.039);
     gl_FragColor=vec4(col,alpha);
    }`
  }))
